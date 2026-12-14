@@ -6,6 +6,9 @@ import androidx.lifecycle.AndroidViewModel
 import com.google.android.gms.nearby.Nearby
 import com.google.android.gms.nearby.connection.*
 import java.util.UUID
+import org.json.JSONObject
+import mg.offlineconnect.app.data.*
+import mg.offlineconnect.app.security.Crypto
 
 enum class Link { FOUND, REQUESTING, PENDING, CONNECTED }
 
@@ -34,6 +37,61 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
     private fun parse(id: String, info: String): Peer? {
         val p = info.split("|", limit = 3)
         return if (p.size == 3) Peer(id, p[0], p[2].take(30), p[1] == "1") else null
+    }
+
+    private val store = ChatStore(app)
+    private val crypto = Crypto(app)
+    private val keys = mutableStateMapOf<String, String>() // endpointId -> clé publique
+    var chat by mutableStateOf<String?>(null); private set
+    var messages by mutableStateOf(listOf<Message>()); private set
+    var contacts by mutableStateOf(store.contacts()); private set
+
+    fun openChat(peer: String?) { chat = peer; refresh() }
+    private fun refresh() { messages = chat?.let { store.messages(it) } ?: emptyList() }
+
+    private fun endpointOf(peer: String) =
+        peers.values.firstOrNull { it.nodeId == peer && it.link == Link.CONNECTED }?.endpointId
+
+    fun ready(peer: String) = endpointOf(peer)?.let { it in keys } == true
+
+    fun send(text: String) {
+        val peer = chat ?: return
+        if (text.isBlank()) return
+        val m = Message(UUID.randomUUID().toString(), peer, true, text.take(2000), 0)
+        store.add(m)
+        transmit(m)
+        refresh()
+    }
+
+    private fun post(endpoint: String, json: JSONObject) =
+        client.sendPayload(endpoint, Payload.fromBytes(json.toString().toByteArray()))
+
+    private fun transmit(m: Message) {
+        val endpoint = endpointOf(m.peer) ?: return
+        val key = keys[endpoint] ?: return
+        val data = crypto.encrypt(key, m.text, "$nodeId|${m.peer}|${m.id}")
+        post(endpoint, JSONObject().put("t", "msg").put("id", m.id).put("c", data))
+            .addOnSuccessListener { store.status(m.id, m.peer, 1); refresh() }
+    }
+
+    private fun receive(endpoint: String, raw: ByteArray) {
+        val peer = peers[endpoint]?.nodeId ?: return
+        val json = JSONObject(String(raw))
+        when (json.getString("t")) {
+            "key" -> {
+                keys[endpoint] = json.getString("k")
+                // Alefa indray ireo mbola tsy voaray
+                store.messages(peer).filter { it.mine && it.status < 2 }.forEach { transmit(it) }
+            }
+            "msg" -> {
+                val id = json.getString("id")
+                val text = crypto.decrypt(json.getString("c"), "$peer|$nodeId|$id")
+                store.add(Message(id, peer, false, text, 2))
+                post(endpoint, JSONObject().put("t", "ack").put("id", id))
+            }
+            "ack" -> store.status(json.getString("id"), peer, 2)
+        }
+        refresh()
     }
 
     fun rename(value: String) {
@@ -74,6 +132,7 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
         client.stopAdvertising()
         client.stopDiscovery()
         client.stopAllEndpoints()
+        keys.clear()
         peers.clear()
         running = false
     }
@@ -102,6 +161,7 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
 
     fun disconnect(id: String) {
         client.disconnectFromEndpoint(id)
+        keys.remove(id)
         update(id) { it.copy(link = Link.FOUND) }
     }
 
@@ -142,13 +202,21 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
         override fun onConnectionResult(id: String, result: ConnectionResolution) {
             val ok = result.status.isSuccess
             update(id) { it.copy(link = if (ok) Link.CONNECTED else Link.FOUND, accepted = false) }
+            val peer = peers[id] ?: return
+            if (ok) {
+                store.saveContact(peer.nodeId, peer.name)
+                contacts = store.contacts()
+                post(id, JSONObject().put("t", "key").put("k", crypto.publicKey()))
+            }
         }
-        override fun onDisconnected(id: String) { peers.remove(id) }
+        override fun onDisconnected(id: String) { keys.remove(id); peers.remove(id) }
     }
 
-    // V2: eto no handraisana ny hafatra
     private val payloads = object : PayloadCallback() {
-        override fun onPayloadReceived(id: String, payload: Payload) {}
+        override fun onPayloadReceived(id: String, payload: Payload) {
+            val raw = payload.asBytes() ?: return
+            runCatching { receive(id, raw) }.onFailure { error = "Hafatra tsy voavaky" }
+        }
         override fun onPayloadTransferUpdate(id: String, update: PayloadTransferUpdate) {}
     }
 

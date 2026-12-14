@@ -20,6 +20,7 @@ private fun Toggle(label: String, value: Boolean, onChange: (Boolean) -> Unit) {
 
 @Composable
 fun DiscoveryScreen(vm: NearbyViewModel) {
+    if (vm.chat != null) { ChatScreen(vm); return }
     LazyColumn(Modifier.safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Text("OFFLINE CONNECT", style = MaterialTheme.typography.headlineMedium)
@@ -49,13 +50,20 @@ fun DiscoveryScreen(vm: NearbyViewModel) {
                                 TextButton({ vm.accept(peer.endpointId) }) { Text("Ekena") }
                                 TextButton({ vm.reject(peer.endpointId) }) { Text("Lavina") }
                             }
-                            Link.CONNECTED -> TextButton({ vm.disconnect(peer.endpointId) }) { Text("Tapaho") }
+                            Link.CONNECTED -> {
+                                TextButton({ vm.openChat(peer.nodeId) }) { Text("Chat") }
+                                TextButton({ vm.disconnect(peer.endpointId) }) { Text("Tapaho") }
+                            }
                         }
                         TextButton({ vm.block(peer) }) { Text("Sakano") }
                     }
                     if (peer.link == Link.PENDING) Text("Code: ${peer.code} (tokony hitovy amin'ny roa)")
                 }
             }
+        }
+        if (vm.contacts.isNotEmpty()) item { Text("Resaka voatahiry") }
+        items(vm.contacts.toList(), key = { "c" + it.first }) { (peer, name) ->
+            TextButton({ vm.openChat(peer) }) { Text("$name · ${peer.take(8)}") }
         }
     }
 }
