@@ -1,4 +1,4 @@
-# Offline Connect v0.5 — V4 Audio Call
+# Offline Connect v0.5.1 — V4.1 (fanitsiana Connexion 8012)
 Fanelezana voafehy (TTL 6, id tokana), Store and Forward 24 ora, sonia + chiffrement de bout en bout.
 
 ## Test 3 finday (A, B, C), mode avion, Relay ON daholo (alohan'ny "Atombohy")
@@ -22,3 +22,6 @@ Hafatra misy sonia diso, chiffrement diso na JSON simba dia nolavina fa tsy mana
 1. Mifandray + Chat privé (code mitovy). 2. A: "Antso audio" → B: "Ekena". 3. Miresaka roa tonta. 4. Micro OFF / Haut-parleur. 5. "Ampitoviny" avy amin'ny iray. 6. B: "Lavina" → A: mijanona. 7. Tapaho ny Bluetooth mandritra ny antso → mijanona ho azy.
 ### Mbola tsy vita
 Fampandrenesana antso rehefa ao ambadika / mikatona ny efijery (mila foreground service), video, group call.
+
+## V4.1
+Erreur "Connexion: 8012 STATUS_ENDPOINT_IO_ERROR": manandrana indray ho azy (3 heny) ary tsy aseho raha efa misy lien. Esorina ny erreur rehefa mifandray.

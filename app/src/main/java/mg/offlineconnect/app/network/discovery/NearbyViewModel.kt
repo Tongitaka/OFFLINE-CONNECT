@@ -47,6 +47,7 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
 
     private val store = ChatStore(app)
     private val crypto = Crypto(app)
+    private val retries = mutableMapOf<String, Int>()
     private val auto = mutableSetOf<String>() // lien Relay ihany
     var chat by mutableStateOf<String?>(null); private set
     var messages by mutableStateOf(listOf<Message>()); private set
@@ -317,6 +318,7 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
         client.stopDiscovery()
         client.stopAllEndpoints()
         stopCall()
+        retries.clear()
         auto.clear()
         peers.clear()
         running = false
@@ -329,8 +331,21 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
     fun connect(id: String) {
         update(id) { it.copy(link = Link.REQUESTING) }
         client.requestConnection(announce(if (id in auto) "R" else "P"), id, lifecycle).addOnFailureListener { e ->
-            error = "Connexion: ${e.message}"
+            val cur = peers[id]?.link ?: return@addOnFailureListener
+            // Efa misy lien (ny ankilany no nanomboka): tsy erreur
+            if (cur == Link.PENDING || cur == Link.CONNECTED) return@addOnFailureListener
             update(id) { it.copy(link = Link.FOUND) }
+            val n = retries[id] ?: 0
+            if (n < 3) {
+                // 8012 (IO_ERROR) matetika vonjimaika (fifanoherana na fiovan'ny radio): manandrana indray
+                retries[id] = n + 1
+                handler.postDelayed({
+                    if (peers[id]?.link == Link.FOUND && running) connect(id)
+                }, 1500L * (n + 1))
+            } else {
+                retries.remove(id)
+                error = "Connexion: ${e.message}"
+            }
         }
     }
 
@@ -397,7 +412,7 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
         override fun onConnectionResult(id: String, result: ConnectionResolution) {
             val ok = result.status.isSuccess
             update(id) { it.copy(link = if (ok) Link.CONNECTED else Link.FOUND, accepted = false) }
-            if (ok) { if (id !in auto) trust(id); flush() }
+            if (ok) { retries.remove(id); error = ""; if (id !in auto) trust(id); flush() }
         }
         override fun onDisconnected(id: String) {
             if (id == callEndpoint) stopCall()
