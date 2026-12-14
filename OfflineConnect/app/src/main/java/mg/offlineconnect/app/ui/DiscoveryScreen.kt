@@ -1,0 +1,61 @@
+package mg.offlineconnect.app.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import mg.offlineconnect.app.network.discovery.*
+
+@Composable
+private fun Toggle(label: String, value: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Text(label)
+        Switch(value, onChange)
+    }
+}
+
+@Composable
+fun DiscoveryScreen(vm: NearbyViewModel) {
+    LazyColumn(Modifier.safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            Text("OFFLINE CONNECT", style = MaterialTheme.typography.headlineMedium)
+            Text("Node ID: ${vm.nodeId.take(8)}")
+            OutlinedTextField(vm.name, vm::rename, Modifier.fillMaxWidth(),
+                enabled = !vm.running, label = { Text("Anaranao") }, singleLine = true)
+            Toggle(if (vm.visible) "VISIBLE" else "INVISIBLE", vm.visible, vm::changeVisible)
+            Toggle("Relay (mampita amin'ny V3)", vm.relay, vm::changeRelay)
+            Button(onClick = { if (vm.running) vm.stop() else vm.start() }) {
+                Text(if (vm.running) "Ajanony" else "Atombohy ny fikarohana")
+            }
+            if (vm.error.isNotEmpty()) Text(vm.error, color = MaterialTheme.colorScheme.error)
+            Text("Hita: ${vm.peers.size} · Mifandray: ${vm.peers.values.count { it.link == Link.CONNECTED }}")
+            if (vm.blocked.isNotEmpty())
+                TextButton(onClick = vm::unblockAll) { Text("Esory ny blocage (${vm.blocked.size})") }
+        }
+        items(vm.peers.values.toList(), key = { it.endpointId }) { peer ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("${peer.name} · ${peer.nodeId.take(8)}")
+                    Text("Relay ${if (peer.relay) "ON" else "OFF"}")
+                    Row {
+                        when (peer.link) {
+                            Link.FOUND -> TextButton({ vm.connect(peer.endpointId) }) { Text("Hifandray") }
+                            Link.REQUESTING -> Text("Miandry…")
+                            Link.PENDING -> if (peer.accepted) Text("Miandry ny ankilany…") else {
+                                TextButton({ vm.accept(peer.endpointId) }) { Text("Ekena") }
+                                TextButton({ vm.reject(peer.endpointId) }) { Text("Lavina") }
+                            }
+                            Link.CONNECTED -> TextButton({ vm.disconnect(peer.endpointId) }) { Text("Tapaho") }
+                        }
+                        TextButton({ vm.block(peer) }) { Text("Sakano") }
+                    }
+                    if (peer.link == Link.PENDING) Text("Code: ${peer.code} (tokony hitovy amin'ny roa)")
+                }
+            }
+        }
+    }
+}
