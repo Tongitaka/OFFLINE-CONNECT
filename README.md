@@ -1,4 +1,4 @@
-# Offline Connect v0.4 — V3 Relay Mesh
+# Offline Connect v0.4.1 — V3.1 Relay Mesh (fanitsiana)
 Fanelezana voafehy (TTL 6, id tokana), Store and Forward 24 ora, sonia + chiffrement de bout en bout.
 
 ## Test 3 finday (A, B, C), mode avion, Relay ON daholo (alohan'ny "Atombohy")
@@ -10,3 +10,6 @@ Ovay ny Relay rehefa mijanona ny fikarohana.
 
 ## Mbola tsy vita
 Table de routage sy safidy lalana (fanelezana aloha), fitantanana batterie, service ambadika, notification.
+
+## V3.1
+Hafatra misy sonia diso, chiffrement diso na JSON simba dia nolavina fa tsy manapaka ny application intsony (NearbyViewModel.route/receive).

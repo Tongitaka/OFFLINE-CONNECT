@@ -116,10 +116,21 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
         val from = p.getString("from")
         val known = store.keys(from) ?: return
         if (from in blocked) return
-        crypto.verify(known.second, p.getString("s"), signed(p))
+        // Sonia diso na hafatra simba: foanana fa tsy manapaka ny application
+        try {
+            crypto.verify(known.second, p.getString("s"), signed(p))
+        } catch (e: Exception) {
+            error = "Hafatra tsy marina nolavina"
+            return
+        }
         if (!store.keep(id, "")) return
         if (kind == "msg") {
-            val text = crypto.decrypt(p.getString("c"), "$from|$nodeId|$id")
+            val text = try {
+                crypto.decrypt(p.getString("c"), "$from|$nodeId|$id")
+            } catch (e: Exception) {
+                error = "Tsy voaray ny hafatra (chiffrement diso)"
+                return
+            }
             store.add(Message(id, from, false, text, 2))
             emit("a-$id", "ack", from, id)
         } else {
@@ -151,7 +162,12 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun receive(endpoint: String, raw: ByteArray) {
         val peer = peers[endpoint] ?: return
-        val json = JSONObject(String(raw))
+        val json = try { JSONObject(String(raw)) } catch (e: Exception) { return }
+        try { handle(endpoint, peer, json) } catch (e: Exception) { error = "Hafatra tsy mety nolavina" }
+        refresh()
+    }
+
+    private fun handle(endpoint: String, peer: Peer, json: JSONObject) {
         when (json.getString("t")) {
             "ask" -> update(endpoint) { it.copy(wants = true) }
             "ok" -> if (peer.asked) trust(endpoint)
@@ -161,7 +177,6 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
             }
             "mesh" -> route(endpoint, json)
         }
-        refresh()
     }
 
     fun rename(value: String) {
