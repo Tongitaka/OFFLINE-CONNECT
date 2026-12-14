@@ -20,6 +20,7 @@ private fun Toggle(label: String, value: Boolean, onChange: (Boolean) -> Unit) {
 
 @Composable
 fun DiscoveryScreen(vm: NearbyViewModel) {
+    if (vm.callState != CallState.IDLE) { CallScreen(vm); return }
     if (vm.chat != null) { ChatScreen(vm); return }
     LazyColumn(Modifier.safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
@@ -52,7 +53,10 @@ fun DiscoveryScreen(vm: NearbyViewModel) {
                             }
                             Link.CONNECTED -> {
                                 when {
-                                    peer.priv -> TextButton({ vm.openChat(peer.nodeId) }) { Text("Chat") }
+                                    peer.priv -> {
+                                        TextButton({ vm.openChat(peer.nodeId) }) { Text("Chat") }
+                                        TextButton({ vm.call(peer.nodeId) }) { Text("Antso") }
+                                    }
                                     peer.wants -> TextButton({ vm.allowPrivate(peer.endpointId) }) { Text("Ekeo chat ${peer.code}") }
                                     peer.asked -> Text("Miandry…")
                                     else -> TextButton({ vm.askPrivate(peer.endpointId) }) { Text("Chat privé ${peer.code}") }

@@ -18,7 +18,10 @@ fun ChatScreen(vm: NearbyViewModel) {
     var draft by rememberSaveable(peer) { mutableStateOf("") }
     BackHandler { vm.openChat(null) }
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
-        TextButton({ vm.openChat(null) }) { Text("← Hiverina") }
+        Row {
+            TextButton({ vm.openChat(null) }) { Text("← Hiverina") }
+            TextButton({ vm.call(peer) }, enabled = vm.canCall(peer)) { Text("Antso audio") }
+        }
         Text(vm.contacts[peer] ?: peer.take(8), style = MaterialTheme.typography.titleLarge)
         Text(if (vm.ready(peer)) "Misy lalana · voaaro" else "Tsy misy lalana: miandry")
         if (vm.error.isNotEmpty()) Text(vm.error, color = MaterialTheme.colorScheme.error)

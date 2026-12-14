@@ -5,12 +5,17 @@ import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
 import com.google.android.gms.nearby.Nearby
 import com.google.android.gms.nearby.connection.*
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
 import java.util.UUID
 import org.json.JSONObject
 import mg.offlineconnect.app.data.*
+import mg.offlineconnect.app.communication.audio.AudioCall
 import mg.offlineconnect.app.security.Crypto
 
 enum class Link { FOUND, REQUESTING, PENDING, CONNECTED }
+enum class CallState { IDLE, OUTGOING, INCOMING, ACTIVE }
 
 data class Peer(
     val endpointId: String, val nodeId: String, val name: String, val relay: Boolean,
@@ -56,6 +61,99 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
     fun ready(peer: String) = peers.values.any {
         it.link == Link.CONNECTED && ((it.priv && it.nodeId == peer) || (relay && it.relay))
     }
+
+    // ---------- V4: ANTSO AUDIO (mivantana, chat privé nekena ihany) ----------
+    var callState by mutableStateOf(CallState.IDLE); private set
+    var callPeer by mutableStateOf<String?>(null); private set
+    var muted by mutableStateOf(false); private set
+    var speaker by mutableStateOf(false); private set
+    private var callEndpoint: String? = null
+    private var callPayload: Long? = null
+    private val audio = AudioCall()
+    private val audioManager = app.getSystemService(AudioManager::class.java)
+    private val handler = Handler(Looper.getMainLooper())
+
+    fun canCall(peer: String) = peers.values.any {
+        it.link == Link.CONNECTED && it.priv && it.nodeId == peer
+    }
+
+    fun call(peer: String) {
+        if (callState != CallState.IDLE) return
+        val p = peers.values.firstOrNull { it.link == Link.CONNECTED && it.priv && it.nodeId == peer }
+        if (p == null) { error = "Tsy mifandray mivantana amin'ity finday ity"; return }
+        error = ""
+        callEndpoint = p.endpointId; callPeer = peer; callState = CallState.OUTGOING
+        post(p.endpointId, JSONObject().put("t", "call").put("a", "invite"))
+        handler.postDelayed({
+            if (callState == CallState.OUTGOING) hangUp()
+        }, 30_000)
+    }
+
+    fun answer(accept: Boolean) {
+        val ep = callEndpoint ?: return
+        if (callState != CallState.INCOMING) return
+        if (accept) {
+            post(ep, JSONObject().put("t", "call").put("a", "accept"))
+            startAudio()
+        } else {
+            post(ep, JSONObject().put("t", "call").put("a", "reject"))
+            stopCall()
+        }
+    }
+
+    fun hangUp() {
+        callEndpoint?.let { post(it, JSONObject().put("t", "call").put("a", "end")) }
+        stopCall()
+    }
+
+    fun changeMuted(value: Boolean) { muted = value; audio.muted = value }
+
+    fun changeSpeaker(value: Boolean) {
+        speaker = value
+        audioManager.isSpeakerphoneOn = value
+    }
+
+    private fun startAudio() {
+        val ep = callEndpoint ?: return
+        try {
+            callState = CallState.ACTIVE
+            audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+            audioManager.isSpeakerphoneOn = speaker
+            val payload = audio.startSending()
+            callPayload = payload.id
+            client.sendPayload(ep, payload)
+        } catch (e: Exception) {
+            error = "Micro: ${e.message}"
+            hangUp()
+        }
+    }
+
+    private fun stopCall() {
+        audio.stop()
+        callPayload?.let { client.cancelPayload(it) }
+        callPayload = null
+        audioManager.mode = AudioManager.MODE_NORMAL
+        audioManager.isSpeakerphoneOn = false
+        callState = CallState.IDLE
+        callEndpoint = null; callPeer = null
+        muted = false; speaker = false
+    }
+
+    private fun onCall(endpoint: String, peer: Peer, json: JSONObject) {
+        if (!peer.priv) return // mila fanekena chat privé aloha
+        when (json.getString("a")) {
+            "invite" -> if (callState != CallState.IDLE) {
+                post(endpoint, JSONObject().put("t", "call").put("a", "reject"))
+            } else {
+                error = ""
+                callEndpoint = endpoint; callPeer = peer.nodeId; callState = CallState.INCOMING
+            }
+            "accept" -> if (callState == CallState.OUTGOING && endpoint == callEndpoint) startAudio()
+            "reject", "end" -> if (endpoint == callEndpoint) stopCall()
+        }
+    }
+
+    override fun onCleared() { stopCall(); super.onCleared() }
 
     fun send(text: String) {
         val peer = chat ?: return
@@ -176,6 +274,7 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
                 flush()
             }
             "mesh" -> route(endpoint, json)
+            "call" -> onCall(endpoint, peer, json)
         }
     }
 
@@ -217,6 +316,7 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
         client.stopAdvertising()
         client.stopDiscovery()
         client.stopAllEndpoints()
+        stopCall()
         auto.clear()
         peers.clear()
         running = false
@@ -299,11 +399,22 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
             update(id) { it.copy(link = if (ok) Link.CONNECTED else Link.FOUND, accepted = false) }
             if (ok) { if (id !in auto) trust(id); flush() }
         }
-        override fun onDisconnected(id: String) { auto.remove(id); peers.remove(id) }
+        override fun onDisconnected(id: String) {
+            if (id == callEndpoint) stopCall()
+            auto.remove(id); peers.remove(id)
+        }
     }
 
     private val payloads = object : PayloadCallback() {
         override fun onPayloadReceived(id: String, payload: Payload) {
+            if (payload.type == Payload.Type.STREAM) {
+                // Feo: ekena ho an'ny antso mandeha sy ny finday antso ihany
+                val stream = payload.asStream()?.asInputStream()
+                if (stream != null && callState == CallState.ACTIVE && id == callEndpoint)
+                    audio.startPlaying(stream)
+                else runCatching { stream?.close() }
+                return
+            }
             val raw = payload.asBytes() ?: return
             runCatching { receive(id, raw) }.onFailure { error = "Hafatra tsy voavaky" }
         }

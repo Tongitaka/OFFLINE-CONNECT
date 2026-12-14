@@ -1,4 +1,4 @@
-# Offline Connect v0.4.1 — V3.1 Relay Mesh (fanitsiana)
+# Offline Connect v0.5 — V4 Audio Call
 Fanelezana voafehy (TTL 6, id tokana), Store and Forward 24 ora, sonia + chiffrement de bout en bout.
 
 ## Test 3 finday (A, B, C), mode avion, Relay ON daholo (alohan'ny "Atombohy")
@@ -13,3 +13,12 @@ Table de routage sy safidy lalana (fanelezana aloha), fitantanana batterie, serv
 
 ## V3.1
 Hafatra misy sonia diso, chiffrement diso na JSON simba dia nolavina fa tsy manapaka ny application intsony (NearbyViewModel.route/receive).
+
+## V4 — Antso audio (mivantana, tsy mila Internet)
+- Feo PCM 16 kHz mono, stream payload an'ny Nearby. Miasa amin'ny finday efa nifanekena Chat privé (autorisation antso = fanekena ny antso: ekena/lavina).
+- Micro ON/OFF, haut-parleur, fanapahana, fanapahana ho azy aorian'ny 30 s raha tsy misy valiny, na rehefa tapaka ny lien.
+- Tsy mandeha amin'ny relais (fetra ara-teknika: bandwidth). Ny lien Nearby dia voafantina (chiffré) fa tsy mbola E2E ambaratonga application ny feo.
+### Test (finday 2, mode avion, Bluetooth + Wi-Fi ON)
+1. Mifandray + Chat privé (code mitovy). 2. A: "Antso audio" → B: "Ekena". 3. Miresaka roa tonta. 4. Micro OFF / Haut-parleur. 5. "Ampitoviny" avy amin'ny iray. 6. B: "Lavina" → A: mijanona. 7. Tapaho ny Bluetooth mandritra ny antso → mijanona ho azy.
+### Mbola tsy vita
+Fampandrenesana antso rehefa ao ambadika / mikatona ny efijery (mila foreground service), video, group call.

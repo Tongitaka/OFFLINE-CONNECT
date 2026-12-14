@@ -12,6 +12,7 @@ object Permissions {
         if (sdk <= 32) { add(ACCESS_COARSE_LOCATION); add(ACCESS_FINE_LOCATION) }
         if (sdk >= 31) { add(BLUETOOTH_SCAN); add(BLUETOOTH_ADVERTISE); add(BLUETOOTH_CONNECT) }
         if (sdk >= 33) add(NEARBY_WIFI_DEVICES)
+        add(RECORD_AUDIO)
     }.toTypedArray()
 
     fun missing(context: Context) = required().filter {
