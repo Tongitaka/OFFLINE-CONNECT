@@ -25,3 +25,8 @@ Fampandrenesana antso rehefa ao ambadika / mikatona ny efijery (mila foreground 
 
 ## V4.1
 Erreur "Connexion: 8012 STATUS_ENDPOINT_IO_ERROR": manandrana indray ho azy (3 heny) ary tsy aseho raha efa misy lien. Esorina ny erreur rehefa mifandray.
+
+## V4.2 (0.5.2)
+- Audio: nesorina ny Payload.fromStream (antony 8012 STATUS_ENDPOINT_IO_ERROR) → Payload.fromBytes 60 ms
+- Foreground service (microphone) mandritra ny antso
+- Tsy misy race "accept"/stream intsony

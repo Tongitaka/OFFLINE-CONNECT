@@ -12,6 +12,7 @@ import java.util.UUID
 import org.json.JSONObject
 import mg.offlineconnect.app.data.*
 import mg.offlineconnect.app.communication.audio.AudioCall
+import mg.offlineconnect.app.communication.audio.CallService
 import mg.offlineconnect.app.security.Crypto
 
 enum class Link { FOUND, REQUESTING, PENDING, CONNECTED }
@@ -69,7 +70,6 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
     var muted by mutableStateOf(false); private set
     var speaker by mutableStateOf(false); private set
     private var callEndpoint: String? = null
-    private var callPayload: Long? = null
     private val audio = AudioCall()
     private val audioManager = app.getSystemService(AudioManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
@@ -120,9 +120,8 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
             callState = CallState.ACTIVE
             audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
             audioManager.isSpeakerphoneOn = speaker
-            val payload = audio.startSending()
-            callPayload = payload.id
-            client.sendPayload(ep, payload)
+            CallService.start(getApplication<Application>())
+            audio.start { pkt -> client.sendPayload(ep, Payload.fromBytes(pkt)) }
         } catch (e: Exception) {
             error = "Micro: ${e.message}"
             hangUp()
@@ -131,8 +130,7 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun stopCall() {
         audio.stop()
-        callPayload?.let { client.cancelPayload(it) }
-        callPayload = null
+        CallService.stop(getApplication<Application>())
         audioManager.mode = AudioManager.MODE_NORMAL
         audioManager.isSpeakerphoneOn = false
         callState = CallState.IDLE
@@ -422,15 +420,11 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
 
     private val payloads = object : PayloadCallback() {
         override fun onPayloadReceived(id: String, payload: Payload) {
-            if (payload.type == Payload.Type.STREAM) {
-                // Feo: ekena ho an'ny antso mandeha sy ny finday antso ihany
-                val stream = payload.asStream()?.asInputStream()
-                if (stream != null && callState == CallState.ACTIVE && id == callEndpoint)
-                    audio.startPlaying(stream)
-                else runCatching { stream?.close() }
+            val raw = payload.asBytes() ?: return
+            if (raw.isNotEmpty() && raw[0] == AudioCall.MAGIC) {
+                if (callState == CallState.ACTIVE && id == callEndpoint) audio.enqueue(raw)
                 return
             }
-            val raw = payload.asBytes() ?: return
             runCatching { receive(id, raw) }.onFailure { error = "Hafatra tsy voavaky" }
         }
         override fun onPayloadTransferUpdate(id: String, update: PayloadTransferUpdate) {}

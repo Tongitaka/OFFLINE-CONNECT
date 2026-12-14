@@ -2,71 +2,71 @@ package mg.offlineconnect.app.communication.audio
 
 import android.annotation.SuppressLint
 import android.media.*
-import android.os.ParcelFileDescriptor
-import com.google.android.gms.nearby.connection.Payload
-import java.io.InputStream
-import java.io.OutputStream
+import java.util.concurrent.LinkedBlockingQueue
 
 /**
- * Antso audio: PCM 16 kHz mono 16 bit, frame 20 ms (640 octets).
- * Mandeha amin'ny stream payload an'ny Nearby (tsy misy Internet).
- * Ny fiasa roa (mandefa / mandray) dia misaraka: thread roa.
+ * Antso audio: PCM 16 kHz mono 16 bit.
+ * V4.2: tsy mampiasa stream payload intsony (nahatonga ny erreur 8012).
+ * Alefa ho Payload.fromBytes kely (3 frame = 60 ms), miaraka amin'ny marika MAGIC.
  */
 class AudioCall {
     companion object {
         const val RATE = 16000
-        const val FRAME = 640
+        const val FRAME = 640          // 20 ms
+        const val FRAMES_PER_PACKET = 3
+        const val MAGIC: Byte = 0x7F   // tsy mitovy amin'ny '{' (JSON)
+        private const val MAX_QUEUE = 8
     }
 
     @Volatile var muted = false
     @Volatile private var active = false
     private var recorder: AudioRecord? = null
     private var track: AudioTrack? = null
-    private var out: OutputStream? = null
-    private var input: InputStream? = null
+    private val queue = LinkedBlockingQueue<ByteArray>()
 
-    /** Manomboka mandrakitra ny micro ary mamerina Payload stream hampitaina amin'ny ankilany. */
+    /** Manomboka mandrakitra micro; [send] no antsoina isaky ny packet. */
     @SuppressLint("MissingPermission")
     @Synchronized
-    fun startSending(): Payload {
+    fun start(send: (ByteArray) -> Unit) {
+        stop()
         active = true
-        val pipe = ParcelFileDescriptor.createPipe()
-        val stream = ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])
-        out = stream
+        // --- mandefa
         val minBuf = AudioRecord.getMinBufferSize(
             RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val rec = AudioRecord(
             MediaRecorder.AudioSource.VOICE_COMMUNICATION, RATE,
             AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
             maxOf(minBuf, FRAME * 4))
+        if (rec.state != AudioRecord.STATE_INITIALIZED) {
+            rec.release(); active = false
+            throw IllegalStateException("micro tsy azo ampiasaina")
+        }
         recorder = rec
         rec.startRecording()
         Thread({
-            val buf = ByteArray(FRAME)
+            val size = FRAME * FRAMES_PER_PACKET
+            val buf = ByteArray(size)
             try {
                 while (active) {
                     var n = 0
-                    while (n < FRAME && active) {
-                        val r = rec.read(buf, n, FRAME - n)
-                        if (r <= 0) throw java.io.IOException("mic $r")
+                    while (n < size && active) {
+                        val r = rec.read(buf, n, size - n)
+                        if (r <= 0) return@Thread
                         n += r
                     }
+                    if (!active) break
                     if (muted) buf.fill(0)
-                    stream.write(buf, 0, FRAME)
+                    val pkt = ByteArray(size + 1)
+                    pkt[0] = MAGIC
+                    System.arraycopy(buf, 0, pkt, 1, size)
+                    send(pkt)
                 }
             } catch (_: Exception) {
-            } finally {
-                runCatching { stream.close() }
             }
         }, "audio-send").start()
-        return Payload.fromStream(pipe[0])
-    }
 
-    /** Mandalo ny feo avy amin'ny ankilany amin'ny haut-parleur / écouteur. */
-    @Synchronized
-    fun startPlaying(stream: InputStream) {
-        input = stream
-        val minBuf = AudioTrack.getMinBufferSize(
+        // --- mandray
+        val outMin = AudioTrack.getMinBufferSize(
             RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val t = AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder()
@@ -76,22 +76,28 @@ class AudioCall {
                 .setSampleRate(RATE)
                 .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                 .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-            .setBufferSizeInBytes(maxOf(minBuf, FRAME * 8))
+            .setBufferSizeInBytes(maxOf(outMin, FRAME * 8))
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
         track = t
+        queue.clear()
         t.play()
         Thread({
-            val buf = ByteArray(FRAME)
             try {
                 while (active) {
-                    val n = stream.read(buf)
-                    if (n < 0) break
-                    if (n > 0) t.write(buf, 0, n)
+                    val pkt = queue.poll(200, java.util.concurrent.TimeUnit.MILLISECONDS) ?: continue
+                    t.write(pkt, 1, pkt.size - 1)
                 }
             } catch (_: Exception) {
             }
         }, "audio-play").start()
+    }
+
+    /** Antsoina rehefa tonga ny packet avy amin'ny ankilany. */
+    fun enqueue(pkt: ByteArray) {
+        if (!active || pkt.size <= 1) return
+        while (queue.size >= MAX_QUEUE) queue.poll() // manalavitra ny latency
+        queue.offer(pkt)
     }
 
     @Synchronized
@@ -100,10 +106,9 @@ class AudioCall {
         muted = false
         runCatching { recorder?.stop() }
         runCatching { recorder?.release() }
-        runCatching { out?.close() }
-        runCatching { input?.close() }
         runCatching { track?.stop() }
         runCatching { track?.release() }
-        recorder = null; track = null; out = null; input = null
+        recorder = null; track = null
+        queue.clear()
     }
 }
