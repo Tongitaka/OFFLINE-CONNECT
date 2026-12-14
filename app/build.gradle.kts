@@ -18,6 +18,27 @@ android {
             storeFile = file("test.p12"); storeType = "pkcs12"
             storePassword = "offline-test"; keyAlias = "test"; keyPassword = "offline-test"
         }
+        // Release: raha misy secrets GitHub (OC_KEYSTORE...) dia izany no ampiasaina,
+        // raha tsy izany dia ny test.p12 ihany (mba hahafahana manavao ny app efa napetraka).
+        create("release") {
+            val ks = System.getenv("OC_KEYSTORE")
+            if (ks != null && file(ks).exists()) {
+                storeFile = file(ks); storeType = "pkcs12"
+                storePassword = System.getenv("OC_STORE_PASS")
+                keyAlias = System.getenv("OC_KEY_ALIAS")
+                keyPassword = System.getenv("OC_KEY_PASS")
+            } else {
+                storeFile = file("test.p12"); storeType = "pkcs12"
+                storePassword = "offline-test"; keyAlias = "test"; keyPassword = "offline-test"
+            }
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+            isShrinkResources = false
+        }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }

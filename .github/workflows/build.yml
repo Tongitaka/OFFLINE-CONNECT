@@ -1,0 +1,61 @@
+name: Build Release
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Keystore manokana (raha misy secrets)
+        env:
+          KS_B64: ${{ secrets.OC_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+            echo "OC_KEYSTORE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
+            echo "OC_STORE_PASS=${{ secrets.OC_STORE_PASS }}" >> "$GITHUB_ENV"
+            echo "OC_KEY_ALIAS=${{ secrets.OC_KEY_ALIAS }}" >> "$GITHUB_ENV"
+            echo "OC_KEY_PASS=${{ secrets.OC_KEY_PASS }}" >> "$GITHUB_ENV"
+          else
+            echo "Tsy misy secrets: ampiasaina ny test.p12"
+          fi
+
+      - name: Build APK release
+        run: gradle :app:assembleRelease --no-daemon
+
+      - name: Anarana sy version
+        id: ver
+        run: |
+          VN=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          echo "name=$VN" >> "$GITHUB_OUTPUT"
+          cp app/build/outputs/apk/release/app-release.apk "OfflineConnect-v${VN}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OfflineConnect-release
+          path: OfflineConnect-v${{ steps.ver.outputs.name }}.apk
+
+      - name: GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.name }}
+          name: Offline Connect v${{ steps.ver.outputs.name }}
+          generate_release_notes: true
+          files: OfflineConnect-v${{ steps.ver.outputs.name }}.apk
