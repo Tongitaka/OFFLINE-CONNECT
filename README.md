@@ -1,11 +1,12 @@
-# Offline Connect v0.3 — V2 Chat mivantana
-app/test.p12: signature ho an'ny TEST ihany (repo privé). Tsy azo ampiasaina amin'ny version de production.
+# Offline Connect v0.4 — V3 Relay Mesh
+Fanelezana voafehy (TTL 6, id tokana), Store and Forward 24 ora, sonia + chiffrement de bout en bout.
 
-## Test
-1. Esory ny app V1 (indray mandeha ihany), apetraho ny V2 amin'ny finday 2.
-2. Mifandray → "Chat" → mandefa amin'ny andaniny roa → "Voaray".
-3. Tapaho, soraty hafatra ("Miandry"), mifandraisa indray → tonga ho azy.
-4. Akatony ny app, sokafy → mbola ao ny historique.
+## Test 3 finday (A, B, C), mode avion, Relay ON daholo (alohan'ny "Atombohy")
+1. A sy C: mifandray mivantana (Ekena) indray mandeha, mba hifanakalo clé.
+2. Vonoy C. A sy B mifandray ho azy. A mandefa hafatra ho an'i C (Resaka voatahiry).
+3. Vonoy tanteraka A. Sokafy C: mifandray amin'i B → tokony ho tonga ny hafatra.
+4. Sokafy A: tokony ho "Voaray".
+Ovay ny Relay rehefa mijanona ny fikarohana.
 
 ## Mbola tsy vita
-Notification, chat groupe, sonia (signature) ny hafatra ho an'ny relais (V3), fanamarinana fiovan'ny clé.
+Table de routage sy safidy lalana (fanelezana aloha), fitantanana batterie, service ambadika, notification.

@@ -28,7 +28,7 @@ fun DiscoveryScreen(vm: NearbyViewModel) {
             OutlinedTextField(vm.name, vm::rename, Modifier.fillMaxWidth(),
                 enabled = !vm.running, label = { Text("Anaranao") }, singleLine = true)
             Toggle(if (vm.visible) "VISIBLE" else "INVISIBLE", vm.visible, vm::changeVisible)
-            Toggle("Relay (mampita amin'ny V3)", vm.relay, vm::changeRelay)
+            Toggle("Relay", vm.relay, vm::changeRelay)
             Button(onClick = { if (vm.running) vm.stop() else vm.start() }) {
                 Text(if (vm.running) "Ajanony" else "Atombohy ny fikarohana")
             }
@@ -51,7 +51,12 @@ fun DiscoveryScreen(vm: NearbyViewModel) {
                                 TextButton({ vm.reject(peer.endpointId) }) { Text("Lavina") }
                             }
                             Link.CONNECTED -> {
-                                TextButton({ vm.openChat(peer.nodeId) }) { Text("Chat") }
+                                when {
+                                    peer.priv -> TextButton({ vm.openChat(peer.nodeId) }) { Text("Chat") }
+                                    peer.wants -> TextButton({ vm.allowPrivate(peer.endpointId) }) { Text("Ekeo chat ${peer.code}") }
+                                    peer.asked -> Text("Miandry…")
+                                    else -> TextButton({ vm.askPrivate(peer.endpointId) }) { Text("Chat privé ${peer.code}") }
+                                }
                                 TextButton({ vm.disconnect(peer.endpointId) }) { Text("Tapaho") }
                             }
                         }

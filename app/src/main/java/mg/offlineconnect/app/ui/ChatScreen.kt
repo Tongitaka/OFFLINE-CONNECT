@@ -20,7 +20,7 @@ fun ChatScreen(vm: NearbyViewModel) {
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
         TextButton({ vm.openChat(null) }) { Text("← Hiverina") }
         Text(vm.contacts[peer] ?: peer.take(8), style = MaterialTheme.typography.titleLarge)
-        Text(if (vm.ready(peer)) "Mifandray · voaaro" else "Tsy mifandray: halefa rehefa mifandray indray")
+        Text(if (vm.ready(peer)) "Misy lalana · voaaro" else "Tsy misy lalana: miandry")
         if (vm.error.isNotEmpty()) Text(vm.error, color = MaterialTheme.colorScheme.error)
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), reverseLayout = true) {
             items(vm.messages.asReversed()) { m ->
