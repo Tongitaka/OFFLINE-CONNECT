@@ -10,8 +10,8 @@ android {
         applicationId = "mg.offlineconnect.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 90
-        versionName = "0.9.0"
+        versionCode = 100
+        versionName = "0.10.0"
     }
     signingConfigs {
         getByName("debug") {

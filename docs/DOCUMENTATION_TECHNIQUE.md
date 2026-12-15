@@ -16,7 +16,7 @@ Application Android (Kotlin, Jetpack Compose, minSdk 26, target 35). Modules :
 
 ## 2. Protocole (messages JSON via `Payload.fromBytes`)
 - `ask`/`ok` : autorisation du chat privé ; `key` : échange des clés publiques (chiffrement + signature).
-- `mesh` : `{id, k, from, to, c, ttl, s}` ; `k` ∈ `msg`, `gmsg`, `ack`. Signature ECDSA sur `id|k|from|to|c`. TTL 6, déduplication par `id` (table `pkt`), conservation 24 h (Store and Forward), relais uniquement si les deux appareils ont activé Relay.
+- `mesh` : `{id, k, from, to, c, ttl, s}` ; `k` ∈ `msg`, `gmsg`, `gctl`, `ack`. Signature ECDSA sur `id|k|from|to|c`. TTL 6, déduplication par `id` (table `pkt`), conservation 24 h (Store and Forward), relais uniquement si les deux appareils ont activé Relay.
 - `call` : `invite` (signé, contient la clé de session chiffrée `k`, `v` vidéo, `g` groupe), `accept`, `reject`, `end`, `cam`.
 - Médias : octet de type en clair (`0x7F` audio, `0x7E` vidéo, `0x7D` ack vidéo) puis `[nonce 12][AES-GCM]`.
 
@@ -24,7 +24,7 @@ Application Android (Kotlin, Jetpack Compose, minSdk 26, target 35). Modules :
 - Messages privés : ECIES (Tink) avec contexte `from|to|id`, signature de l'enveloppe, rejet des signatures invalides.
 - Appels : clé de session 256 bits par appel, envoyée chiffrée avec la clé publique du destinataire et dans une invitation **signée** ; paquets audio/vidéo en AES-256-GCM (type authentifié). Sans clé, aucun média n'est envoyé ni accepté.
 - Relais : ne voit que des enveloppes chiffrées.
-- Groupes : un message par membre (chiffré pour lui). Un message de groupe n'est accepté que si l'expéditeur et le destinataire sont membres ; un groupe déjà connu ne peut pas être modifié par un autre membre.
+- Groupes : un message par membre (chiffré pour lui). Le propriétaire diffuse les changements via `gctl` (signé, chiffré par membre, numéro de révision) ; un nouveau groupe n'est accepté que de son propriétaire. Un message de groupe n'est accepté que si l'expéditeur et le destinataire sont membres ; un groupe déjà connu ne peut pas être modifié par un autre membre.
 - Appel de groupe : l'hôte déchiffre pour mixer, donc n'est pas E2E vis-à-vis des autres.
 
 ## 4. Audio / vidéo
@@ -36,6 +36,6 @@ Application Android (Kotlin, Jetpack Compose, minSdk 26, target 35). Modules :
 - Dépend de Google Play Services (pas de transport Wi-Fi Direct/BLE alternatif pour l'instant).
 - Audio/vidéo uniquement en liaison directe (pas de multi-sauts) ; appel de groupe en audio uniquement.
 - Les membres d'un groupe doivent être appairés deux à deux.
-- Pas de gestion des membres après création. Notifications et service de premier plan : voir V8 (arrêt si l'application est fermée depuis les récents).
+- Gestion des membres : seul le propriétaire (créateur) peut ajouter/retirer ; les groupes créés avant V9 ne sont pas modifiables. Notifications et service de premier plan : voir V8 (arrêt si l'application est fermée depuis les récents).
 - Débit/latence variables selon Bluetooth ou Wi-Fi.
 - Pas de tests de charge multi-appareils automatisés (voir rapport de tests).

@@ -17,6 +17,7 @@ fun ChatScreen(vm: NearbyViewModel) {
     val peer = vm.chat ?: return
     var draft by rememberSaveable(peer) { mutableStateOf("") }
     val isGroup = peer.startsWith("g:")
+    var showMembers by remember { mutableStateOf(false) }
     BackHandler { vm.openChat(null) }
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
         Row {
@@ -25,9 +26,11 @@ fun ChatScreen(vm: NearbyViewModel) {
                 TextButton({ vm.call(peer) }, enabled = vm.canCall(peer)) { Text("Antso audio") }
                 VideoCallButton(vm, peer, vm.canCall(peer))
             } else {
+                TextButton({ showMembers = true }) { Text("Mpikambana") }
                 TextButton({ vm.deleteGroup(peer) }) { Text("Fafao ity vondrona") }
             }
         }
+        if (showMembers) GroupMembersDialog(vm, peer) { showMembers = false }
         Text(vm.chatTitle(peer), style = MaterialTheme.typography.titleLarge)
         if (isGroup) Text("Mpikambana: ${vm.groupMemberIds(peer).size}")
         else Text(if (vm.ready(peer)) "Misy lalana · voaaro" else "Tsy misy lalana: miandry")

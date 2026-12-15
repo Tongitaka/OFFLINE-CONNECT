@@ -11,13 +11,13 @@ data class Message(
     val sender: String = ""
 )
 
-data class Group(val id: String, val name: String, val members: List<String>)
+data class Group(val id: String, val name: String, val members: List<String>, val owner: String = "", val rev: Int = 0)
 
-class ChatStore(context: Context) : SQLiteOpenHelper(context, "chat.db", null, 3) {
+class ChatStore(context: Context) : SQLiteOpenHelper(context, "chat.db", null, 4) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE msg(id TEXT, peer TEXT, mine INTEGER, body TEXT, status INTEGER, time INTEGER, PRIMARY KEY(id, peer, mine))")
         db.execSQL("CREATE TABLE contact(peer TEXT PRIMARY KEY, name TEXT)")
-        onUpgrade(db, 1, 3)
+        onUpgrade(db, 1, 4)
     }
     override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
         if (old < 2) {
@@ -28,22 +28,35 @@ class ChatStore(context: Context) : SQLiteOpenHelper(context, "chat.db", null, 3
             db.execSQL("ALTER TABLE msg ADD COLUMN sender TEXT")
             db.execSQL("CREATE TABLE IF NOT EXISTS grp(id TEXT PRIMARY KEY, name TEXT, members TEXT)")
         }
+        if (old < 4) {
+            db.execSQL("ALTER TABLE grp ADD COLUMN owner TEXT DEFAULT ''")
+            db.execSQL("ALTER TABLE grp ADD COLUMN rev INTEGER DEFAULT 0")
+        }
     }
 
     fun saveGroup(g: Group) {
         val v = ContentValues().apply {
             put("id", g.id); put("name", g.name); put("members", g.members.joinToString(","))
+            put("owner", g.owner); put("rev", g.rev)
         }
         // IGNORE: tsy azon'ny mpikambana iray manova ny vondrona efa hita
         writableDatabase.insertWithOnConflict("grp", null, v, SQLiteDatabase.CONFLICT_IGNORE)
     }
 
     fun groups(): List<Group> =
-        readableDatabase.rawQuery("SELECT id,name,members FROM grp ORDER BY name", null).use {
-            buildList { while (it.moveToNext()) add(Group(it.getString(0), it.getString(1), it.getString(2).split(",").filter { m -> m.isNotEmpty() })) }
+        readableDatabase.rawQuery("SELECT id,name,members,owner,rev FROM grp ORDER BY name", null).use {
+            buildList { while (it.moveToNext()) add(Group(it.getString(0), it.getString(1), it.getString(2).split(",").filter { m -> m.isNotEmpty() }, it.getString(3) ?: "", it.getInt(4))) }
         }
 
     fun group(id: String): Group? = groups().firstOrNull { it.id == id }
+
+    /** Ny tompony ihany no afaka manova, ary rev vaovao ihany no ekena. */
+    fun updateGroup(g: Group) {
+        val v = ContentValues().apply {
+            put("name", g.name); put("members", g.members.joinToString(",")); put("rev", g.rev)
+        }
+        writableDatabase.update("grp", v, "id=? AND owner=? AND rev<?", arrayOf(g.id, g.owner, g.rev.toString()))
+    }
 
     fun deleteGroup(id: String) {
         writableDatabase.delete("grp", "id=?", arrayOf(id))

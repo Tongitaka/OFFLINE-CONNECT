@@ -82,10 +82,40 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
     fun createGroup(name: String, members: List<String>) {
         val clean = name.replace("|", "").trim().take(40)
         if (clean.isEmpty() || members.size < 2) return
-        val g = Group(UUID.randomUUID().toString(), clean, (members + nodeId).distinct())
+        val g = Group(UUID.randomUUID().toString(), clean, (members + nodeId).distinct(), nodeId, 1)
         store.saveGroup(g)
         groups = store.groups()
+        sendCtl(g, g.members)
         openChat("g:" + g.id)
+    }
+
+    fun isGroupOwner(key: String) =
+        groups.firstOrNull { it.id == key.removePrefix("g:") }?.owner == nodeId
+
+    /** Fampandrenesana fiovan'ny vondrona (voasonia, voasoratra ho an'ny mpikambana tsirairay, mandalo ny Relay). */
+    private fun sendCtl(g: Group, to: List<String>) {
+        val plain = JSONObject().put("g", g.id).put("n", g.name).put("m", JSONArray(g.members))
+            .put("o", g.owner).put("r", g.rev).toString()
+        for (m in to.distinct()) {
+            if (m == nodeId) continue
+            val enc = store.keys(m)?.first ?: continue
+            val pktId = "ctl-${g.id.take(8)}-${g.rev}-${m.take(8)}"
+            emit(pktId, "gctl", m, crypto.encrypt(enc, plain, "$nodeId|$m|$pktId"))
+        }
+    }
+
+    fun addMember(key: String, node: String) {
+        val g = groups.firstOrNull { it.id == key.removePrefix("g:") } ?: return
+        if (g.owner != nodeId || node in g.members || store.keys(node) == null) return
+        val n = g.copy(members = g.members + node, rev = g.rev + 1)
+        store.updateGroup(n); groups = store.groups(); sendCtl(n, n.members)
+    }
+
+    fun removeMember(key: String, node: String) {
+        val g = groups.firstOrNull { it.id == key.removePrefix("g:") } ?: return
+        if (g.owner != nodeId || node == nodeId || node !in g.members || g.members.size <= 2) return
+        val n = g.copy(members = g.members - node, rev = g.rev + 1)
+        store.updateGroup(n); groups = store.groups(); sendCtl(n, n.members + node)
     }
 
     fun deleteGroup(key: String) {
@@ -100,7 +130,7 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
         val mid = UUID.randomUUID().toString()
         store.add(Message(mid, key, true, body, 0, nodeId))
         val plain = JSONObject().put("g", g.id).put("n", g.name).put("m", JSONArray(g.members))
-            .put("i", mid).put("x", body).toString()
+            .put("o", g.owner).put("r", g.rev).put("i", mid).put("x", body).toString()
         var skipped = 0
         for (m in g.members) {
             if (m == nodeId) continue
@@ -470,14 +500,46 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
                 error = "Tsy voaray ny hafatra vondrona (chiffrement diso)"
                 return
             }
-            val members = plain.getJSONArray("m").let { a -> List(a.length()) { a.getString(it) } }
-            // ekena ihany raha mpikambana ny mpandefa sy izaho
-            if (from !in members || nodeId !in members) return
             val gid = plain.getString("g")
-            store.saveGroup(Group(gid, plain.getString("n").take(40), members))
-            groups = store.groups()
+            var cur = store.group(gid)
+            if (cur == null) {
+                // Vondrona vaovao: avy amin'ny tompony ihany no ekena (tsy azon'ny mpikambana hafa ahazoana ny fahefana)
+                val members = plain.getJSONArray("m").let { a -> List(a.length()) { a.getString(it) } }
+                val owner = plain.optString("o")
+                if (owner.isEmpty() || from != owner || nodeId !in members) return
+                cur = Group(gid, plain.getString("n").take(40), members, owner, plain.optInt("r"))
+                store.saveGroup(cur)
+                groups = store.groups()
+            }
+            // Ny lisitry ny mpikambana voatahiry no ampiasaina, fa tsy ilay ao amin'ny hafatra
+            if (from !in cur.members || nodeId !in cur.members) return
             store.add(Message(plain.getString("i"), "g:$gid", false, plain.getString("x").take(2000), 2, from))
             if (chat != "g:$gid") Notifier.message(getApplication<Application>(), "Vondrona · " + plain.getString("n").take(40), (contacts[from] ?: from.take(8)) + ": " + plain.getString("x"))
+            emit("a-$id", "ack", from, id)
+        } else if (kind == "gctl") {
+            val plain = try {
+                JSONObject(crypto.decrypt(p.getString("c"), "$from|$nodeId|$id"))
+            } catch (e: Exception) { return }
+            val gid = plain.getString("g")
+            val owner = plain.getString("o")
+            val rev = plain.getInt("r")
+            if (from != owner) return          // ny tompony ihany no afaka manova
+            val members = plain.getJSONArray("m").let { a -> List(a.length()) { a.getString(it) } }
+            val cur = store.group(gid)
+            val name = plain.getString("n").take(40)
+            if (cur == null) {
+                if (nodeId in members && from in members) {
+                    store.saveGroup(Group(gid, name, members, owner, rev))
+                    Notifier.message(getApplication<Application>(), "Vondrona vaovao", name)
+                }
+            } else if (cur.owner == owner && rev > cur.rev) {
+                if (nodeId !in members) {
+                    store.deleteGroup(gid)
+                    if (chat == "g:$gid") chat = null
+                    Notifier.message(getApplication<Application>(), "Vondrona", "Nesorina tamin'ny \"${cur.name}\" ianao")
+                } else store.updateGroup(Group(gid, name, members, owner, rev))
+            }
+            groups = store.groups()
             emit("a-$id", "ack", from, id)
         } else {
             gpending.remove(p.getString("c"))?.let { store.status(it.first, it.second, 2) }

@@ -1,4 +1,4 @@
-# Offline Connect v0.9.0 — V8 (notification + service ambadika)
+# Offline Connect v0.10.0 — V9 (fitantanana vondrona)
 Fanelezana voafehy (TTL 6, id tokana), Store and Forward 24 ora, sonia + chiffrement de bout en bout.
 
 ## Test 3 finday (A, B, C), mode avion, Relay ON daholo (alohan'ny "Atombohy")
@@ -69,3 +69,15 @@ Erreur "Connexion: 8012 STATUS_ENDPOINT_IO_ERROR": manandrana indray ho azy (3 h
 4. Vonoy ny efijery 5 min → mbola tonga ny hafatra. 5. "Ajanony" → miala ny notification maharitra.
 ### Fetra
 Rehefa voafafa tanteraka ny app (swipe avy amin'ny recents) dia mijanona ny fikarohana. Ny fanamafisana batterie ataon'ny mpanamboatra (Xiaomi, Oppo, Tecno...) dia mety hanapaka ny service: esory ny optimisation batterie ho an'ny app.
+
+## V9 (0.10.0) - Fitantanana vondrona (Cahier §4.8: invitation, gestion et retrait des participants)
+- Ny mpamorona no tompon'ny vondrona: izy ihany no afaka manampy ("Ampio") na manala ("Esory") mpikambana, ao amin'ny bokotra "Mpikambana"
+- Fiovana dia alefa ho an'ny mpikambana rehetra (sy ny voaesotra) amin'ny hafatra voasonia sy voasoratra "gctl", mandalo ny Relay ary Store and Forward
+- Ny mpikambana voaesotra dia very ny vondrona ary mahazo notification; tsy mahazo hafatra intsony
+- Ny lisitry ny mpikambana voatahiry eo an-toerana no ampiasaina rehefa mahazo hafatra (tsy ilay ao anatin'ny hafatra); ny "rev" vaovao ihany no ekena
+- Vondrona vaovao dia ekena ihany raha avy amin'ny tompony; ny vondrona taloha (V7-V8) dia tsy azo ovaina
+- Tsy maintsy havaozina ny finday rehetra ao anaty vondrona (V9)
+### Test (3 finday A, B, C + D; A,B,C efa nifanakalo fanalahidy; A sy D koa)
+1. A mamorona vondrona A+B+C → B sy C mahita ny vondrona (notification). 2. A: Mpikambana → Ampio D → D mahita ny vondrona.
+3. A: Esory C → C mahazo notification, tsy mahita ny vondrona; hafatra taorian'izay tsy tonga any aminy.
+4. B (tsy tompony) tsy mahita "Esory"/"Ampio". 5. Vonoy D, A manampy D → ampio D rehefa mifandray indray: miseho ny vondrona.
