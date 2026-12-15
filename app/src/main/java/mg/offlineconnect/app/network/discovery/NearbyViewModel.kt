@@ -1,6 +1,12 @@
 package mg.offlineconnect.app.network.discovery
 
 import android.app.Application
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import androidx.lifecycle.LifecycleOwner
+import mg.offlineconnect.app.communication.video.VideoCall
 import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
 import com.google.android.gms.nearby.Nearby
@@ -69,6 +75,13 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
     var callPeer by mutableStateOf<String?>(null); private set
     var muted by mutableStateOf(false); private set
     var speaker by mutableStateOf(false); private set
+    // V5: vidéo
+    var callVideo by mutableStateOf(false); private set
+    var camOn by mutableStateOf(false); private set
+    var remoteCam by mutableStateOf(false); private set
+    var frontCam by mutableStateOf(true); private set
+    var remoteFrame by mutableStateOf<Bitmap?>(null); private set
+    private val video = VideoCall()
     private var callEndpoint: String? = null
     private val audio = AudioCall()
     private val audioManager = app.getSystemService(AudioManager::class.java)
@@ -78,13 +91,14 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
         it.link == Link.CONNECTED && it.priv && it.nodeId == peer
     }
 
-    fun call(peer: String) {
+    fun call(peer: String, withVideo: Boolean = false) {
         if (callState != CallState.IDLE) return
         val p = peers.values.firstOrNull { it.link == Link.CONNECTED && it.priv && it.nodeId == peer }
         if (p == null) { error = "Tsy mifandray mivantana amin'ity finday ity"; return }
         error = ""
         callEndpoint = p.endpointId; callPeer = peer; callState = CallState.OUTGOING
-        post(p.endpointId, JSONObject().put("t", "call").put("a", "invite"))
+        callVideo = withVideo; camOn = withVideo
+        post(p.endpointId, JSONObject().put("t", "call").put("a", "invite").put("v", withVideo))
         handler.postDelayed({
             if (callState == CallState.OUTGOING) hangUp()
         }, 30_000)
@@ -96,6 +110,7 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
         if (accept) {
             post(ep, JSONObject().put("t", "call").put("a", "accept"))
             startAudio()
+            if (callVideo) post(ep, JSONObject().put("t", "call").put("a", "cam").put("on", camOn))
         } else {
             post(ep, JSONObject().put("t", "call").put("a", "reject"))
             stopCall()
@@ -105,6 +120,35 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
     fun hangUp() {
         callEndpoint?.let { post(it, JSONObject().put("t", "call").put("a", "end")) }
         stopCall()
+    }
+
+    /** Ny UI no manome ny alalana camera alohan'ny hekena ny antso vidéo. */
+    fun setCamAllowed(ok: Boolean) { camOn = ok && callVideo }
+
+    fun toggleCam() {
+        if (callState != CallState.ACTIVE || !callVideo) return
+        camOn = !camOn
+        callEndpoint?.let { post(it, JSONObject().put("t", "call").put("a", "cam").put("on", camOn)) }
+    }
+
+    fun switchCamera() { frontCam = !frontCam }
+
+    fun startCamera(ctx: Context, owner: LifecycleOwner) {
+        val ep = callEndpoint ?: return
+        video.start(ctx, owner, frontCam) { pkt -> client.sendPayload(ep, Payload.fromBytes(pkt)) }
+    }
+
+    fun stopCamera() = video.stop()
+
+    private fun onVideo(endpoint: String, raw: ByteArray) {
+        if (raw.size < 4) return
+        client.sendPayload(endpoint, Payload.fromBytes(byteArrayOf(VideoCall.ACK)))
+        val bmp = BitmapFactory.decodeByteArray(raw, 2, raw.size - 2) ?: return
+        val deg = (raw[1].toInt() and 3) * 90f
+        remoteFrame = if (deg == 0f) bmp else {
+            val m = Matrix().apply { postRotate(deg) }
+            Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+        }
     }
 
     fun changeMuted(value: Boolean) { muted = value; audio.muted = value }
@@ -118,6 +162,8 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
         val ep = callEndpoint ?: return
         try {
             callState = CallState.ACTIVE
+            speaker = callVideo
+            remoteCam = callVideo
             audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
             audioManager.isSpeakerphoneOn = speaker
             CallService.start(getApplication<Application>())
@@ -129,6 +175,8 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun stopCall() {
+        video.stop()
+        callVideo = false; camOn = false; remoteCam = false; remoteFrame = null
         audio.stop()
         CallService.stop(getApplication<Application>())
         audioManager.mode = AudioManager.MODE_NORMAL
@@ -146,8 +194,13 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 error = ""
                 callEndpoint = endpoint; callPeer = peer.nodeId; callState = CallState.INCOMING
+                callVideo = json.optBoolean("v", false); camOn = false
             }
             "accept" -> if (callState == CallState.OUTGOING && endpoint == callEndpoint) startAudio()
+            "cam" -> if (endpoint == callEndpoint) {
+                remoteCam = json.optBoolean("on", false)
+                if (!remoteCam) remoteFrame = null
+            }
             "reject", "end" -> if (endpoint == callEndpoint) stopCall()
         }
     }
@@ -423,6 +476,11 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
                 if (callState == CallState.ACTIVE && id == callEndpoint) audio.enqueue(raw)
                 return
             }
+            if (raw.isNotEmpty() && raw[0] == VideoCall.MAGIC) {
+                if (callState == CallState.ACTIVE && id == callEndpoint) runCatching { onVideo(id, raw) }
+                return
+            }
+            if (raw.size == 1 && raw[0] == VideoCall.ACK) { video.onAck(); return }
             runCatching { receive(id, raw) }.onFailure { error = "Hafatra tsy voavaky" }
         }
         override fun onPayloadTransferUpdate(id: String, update: PayloadTransferUpdate) {}

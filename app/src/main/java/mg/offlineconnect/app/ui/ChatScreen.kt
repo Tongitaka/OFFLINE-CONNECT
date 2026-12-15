@@ -21,6 +21,7 @@ fun ChatScreen(vm: NearbyViewModel) {
         Row {
             TextButton({ vm.openChat(null) }) { Text("← Hiverina") }
             TextButton({ vm.call(peer) }, enabled = vm.canCall(peer)) { Text("Antso audio") }
+            VideoCallButton(vm, peer, vm.canCall(peer))
         }
         Text(vm.contacts[peer] ?: peer.take(8), style = MaterialTheme.typography.titleLarge)
         Text(if (vm.ready(peer)) "Misy lalana · voaaro" else "Tsy misy lalana: miandry")

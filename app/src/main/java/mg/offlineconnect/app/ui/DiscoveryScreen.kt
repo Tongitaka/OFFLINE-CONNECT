@@ -56,6 +56,7 @@ fun DiscoveryScreen(vm: NearbyViewModel) {
                                     peer.priv -> {
                                         TextButton({ vm.openChat(peer.nodeId) }) { Text("Chat") }
                                         TextButton({ vm.call(peer.nodeId) }) { Text("Antso") }
+                                        VideoCallButton(vm, peer.nodeId)
                                     }
                                     peer.wants -> TextButton({ vm.allowPrivate(peer.endpointId) }) { Text("Ekeo chat ${peer.code}") }
                                     peer.asked -> Text("Miandry…")

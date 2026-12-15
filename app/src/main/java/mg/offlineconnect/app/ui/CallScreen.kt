@@ -1,23 +1,48 @@
 package mg.offlineconnect.app.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.LifecycleOwner
 import mg.offlineconnect.app.network.discovery.CallState
 import mg.offlineconnect.app.network.discovery.NearbyViewModel
 
 @Composable
 fun CallScreen(vm: NearbyViewModel) {
     val view = LocalView.current
+    val ctx = LocalContext.current
     DisposableEffect(Unit) {
         view.keepScreenOn = true
         onDispose { view.keepScreenOn = false }
     }
+    // Camera: mandeha rehefa ACTIVE + vidéo + camOn; miova rehefa mivadika camera
+    LaunchedEffect(vm.callState, vm.callVideo, vm.camOn, vm.frontCam) {
+        val owner = ctx as? LifecycleOwner
+        if (vm.callState == CallState.ACTIVE && vm.callVideo && vm.camOn && owner != null)
+            vm.startCamera(ctx, owner)
+        else vm.stopCamera()
+    }
+    DisposableEffect(Unit) { onDispose { vm.stopCamera() } }
+
+    // Mpandray: angatahana ny alalana camera alohan'ny hekena ny antso vidéo
+    val camLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        vm.setCamAllowed(ok)
+        vm.answer(true)
+    }
+
     BackHandler { }
     val peer = vm.callPeer ?: return
     val who = vm.contacts[peer] ?: peer.take(8)
@@ -29,14 +54,32 @@ fun CallScreen(vm: NearbyViewModel) {
         Text(who, style = MaterialTheme.typography.headlineMedium)
         Text(when (vm.callState) {
             CallState.OUTGOING -> "Miantso…"
-            CallState.INCOMING -> "Antso audio miditra"
+            CallState.INCOMING -> if (vm.callVideo) "Antso vidéo miditra" else "Antso audio miditra"
             CallState.ACTIVE -> "Antso mandeha"
             CallState.IDLE -> ""
         })
+        if (vm.callState == CallState.ACTIVE && vm.callVideo) {
+            val frame = vm.remoteFrame
+            if (frame != null && vm.remoteCam) {
+                Image(
+                    bitmap = frame.asImageBitmap(), contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp)
+                )
+            } else {
+                Text(if (vm.remoteCam) "Miandry sary…" else "Camera any aminy: OFF (audio ihany)")
+            }
+        }
         if (vm.error.isNotEmpty()) Text(vm.error, color = MaterialTheme.colorScheme.error)
         when (vm.callState) {
             CallState.INCOMING -> Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Button({ vm.answer(true) }) { Text("Ekena") }
+                Button({
+                    if (vm.callVideo) {
+                        if (ctx.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                            vm.setCamAllowed(true); vm.answer(true)
+                        } else camLauncher.launch(Manifest.permission.CAMERA)
+                    } else vm.answer(true)
+                }) { Text("Ekena") }
                 OutlinedButton({ vm.answer(false) }) { Text("Lavina") }
             }
             CallState.OUTGOING -> OutlinedButton({ vm.hangUp() }) { Text("Foano") }
@@ -44,6 +87,14 @@ fun CallScreen(vm: NearbyViewModel) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedButton({ vm.changeMuted(!vm.muted) }) { Text(if (vm.muted) "Micro OFF" else "Micro ON") }
                     OutlinedButton({ vm.changeSpeaker(!vm.speaker) }) { Text(if (vm.speaker) "Haut-parleur ON" else "Haut-parleur OFF") }
+                }
+                if (vm.callVideo) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedButton({ vm.toggleCam() }) { Text(if (vm.camOn) "Camera ON" else "Camera OFF") }
+                        OutlinedButton({ vm.switchCamera() }, enabled = vm.camOn) {
+                            Text(if (vm.frontCam) "Aloha → Aoriana" else "Aoriana → Aloha")
+                        }
+                    }
                 }
                 Button({ vm.hangUp() }) { Text("Ampitoviny") }
             }

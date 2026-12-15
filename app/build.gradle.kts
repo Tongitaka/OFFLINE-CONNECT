@@ -10,8 +10,8 @@ android {
         applicationId = "mg.offlineconnect.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 52
-        versionName = "0.5.2"
+        versionCode = 60
+        versionName = "0.6.0"
     }
     signingConfigs {
         getByName("debug") {
@@ -50,4 +50,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("com.google.android.gms:play-services-nearby:19.3.0")
     implementation("com.google.crypto.tink:tink-android:1.15.0")
+    implementation("androidx.camera:camera-core:1.3.4")
+    implementation("androidx.camera:camera-camera2:1.3.4")
+    implementation("androidx.camera:camera-lifecycle:1.3.4")
 }

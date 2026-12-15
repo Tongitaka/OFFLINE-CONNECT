@@ -30,3 +30,8 @@ Erreur "Connexion: 8012 STATUS_ENDPOINT_IO_ERROR": manandrana indray ho azy (3 h
 - Audio: nesorina ny Payload.fromStream (antony 8012 STATUS_ENDPOINT_IO_ERROR) → Payload.fromBytes 60 ms
 - Foreground service (microphone) mandritra ny antso
 - Tsy misy race "accept"/stream intsony
+
+## V5 (0.6.0) - Appels vidéo
+- Antso vidéo mivantana (MJPEG 320x240 amin'ny Payload.fromBytes) miaraka amin'ny audio
+- Fampifanarahana kalitao/fps araka ny ack avy amin'ny mpandray
+- Camera ON/OFF (audio ihany), fanovana camera aloha/aoriana
