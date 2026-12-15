@@ -45,7 +45,7 @@ fun CallScreen(vm: NearbyViewModel) {
 
     BackHandler { }
     val peer = vm.callPeer ?: return
-    val who = vm.contacts[peer] ?: peer.take(8)
+    val who = if (vm.groupHost || vm.callGroup) "Antso vondrona" else (vm.contacts[peer] ?: peer.take(8))
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
         Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
@@ -54,8 +54,8 @@ fun CallScreen(vm: NearbyViewModel) {
         Text(who, style = MaterialTheme.typography.headlineMedium)
         Text(when (vm.callState) {
             CallState.OUTGOING -> "Miantso…"
-            CallState.INCOMING -> if (vm.callVideo) "Antso vidéo miditra" else "Antso audio miditra"
-            CallState.ACTIVE -> "Antso mandeha"
+            CallState.INCOMING -> if (vm.callVideo) "Antso vidéo miditra" else if (vm.callGroup) "Antso vondrona miditra" else "Antso audio miditra"
+            CallState.ACTIVE -> if (vm.groupHost) "Antso vondrona: ${vm.groupMembers.size} mpandray" else "Antso mandeha"
             CallState.IDLE -> ""
         })
         if (vm.callState == CallState.ACTIVE && vm.callVideo) {
@@ -70,6 +70,7 @@ fun CallScreen(vm: NearbyViewModel) {
                 Text(if (vm.remoteCam) "Miandry sary…" else "Camera any aminy: OFF (audio ihany)")
             }
         }
+        if (vm.callState == CallState.ACTIVE) Text("↑ ${vm.kbpsUp} KB/s   ↓ ${vm.kbpsDown} KB/s", style = MaterialTheme.typography.bodySmall)
         if (vm.error.isNotEmpty()) Text(vm.error, color = MaterialTheme.colorScheme.error)
         when (vm.callState) {
             CallState.INCOMING -> Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {

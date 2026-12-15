@@ -18,6 +18,8 @@ import java.util.UUID
 import org.json.JSONObject
 import mg.offlineconnect.app.data.*
 import mg.offlineconnect.app.communication.audio.AudioCall
+import mg.offlineconnect.app.communication.audio.GroupMixer
+import java.util.concurrent.atomic.AtomicLong
 import mg.offlineconnect.app.communication.audio.CallService
 import mg.offlineconnect.app.security.Crypto
 
@@ -82,6 +84,66 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
     var frontCam by mutableStateOf(true); private set
     var remoteFrame by mutableStateOf<Bitmap?>(null); private set
     private val video = VideoCall()
+    // V6: antso vondrona (host mifangaro)
+    var groupHost by mutableStateOf(false); private set
+    var callGroup by mutableStateOf(false); private set
+    val groupMembers = mutableStateListOf<String>()
+    private val invited = mutableSetOf<String>()
+    private val mixer = GroupMixer()
+    // V6: diagnostic
+    var kbpsUp by mutableStateOf(0); private set
+    var kbpsDown by mutableStateOf(0); private set
+    private val tx = AtomicLong(0)
+    private val rx = AtomicLong(0)
+    private val statsTick = object : Runnable {
+        override fun run() {
+            kbpsUp = (tx.getAndSet(0) / 1024).toInt()
+            kbpsDown = (rx.getAndSet(0) / 1024).toInt()
+            if (callState == CallState.ACTIVE) handler.postDelayed(this, 1000)
+        }
+    }
+    private fun startStats() {
+        tx.set(0); rx.set(0)
+        handler.removeCallbacks(statsTick)
+        handler.postDelayed(statsTick, 1000)
+    }
+    private fun sendRaw(ep: String, pkt: ByteArray) {
+        tx.addAndGet(pkt.size.toLong())
+        client.sendPayload(ep, Payload.fromBytes(pkt))
+    }
+
+    fun groupCandidates() = peers.values.filter { it.link == Link.CONNECTED && it.priv }
+
+    fun startGroup(endpoints: List<String>) {
+        if (callState != CallState.IDLE || endpoints.size < 2) return
+        error = ""
+        groupHost = true; callPeer = "group"; callVideo = false; camOn = false
+        callState = CallState.OUTGOING
+        invited.clear(); invited.addAll(endpoints)
+        endpoints.forEach { post(it, JSONObject().put("t", "call").put("a", "invite").put("g", true)) }
+        handler.postDelayed({ if (groupHost && callState == CallState.OUTGOING) hangUp() }, 30_000)
+    }
+
+    private fun startGroupAudio() {
+        try {
+            callState = CallState.ACTIVE
+            audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+            audioManager.isSpeakerphoneOn = speaker
+            CallService.start(getApplication<Application>())
+            audio.start { pkt -> mixer.onHostMic(pkt) }
+            mixer.start({ ep, pkt -> sendRaw(ep, pkt) }, { pkt -> audio.enqueue(pkt) })
+            startStats()
+        } catch (e: Exception) {
+            error = "Micro: ${e.message}"
+            hangUp()
+        }
+    }
+
+    private fun removeMember(ep: String) {
+        invited.remove(ep); groupMembers.remove(ep); mixer.remove(ep)
+        if ((callState == CallState.ACTIVE && groupMembers.isEmpty()) ||
+            (callState == CallState.OUTGOING && invited.isEmpty())) hangUp()
+    }
     private var callEndpoint: String? = null
     private val audio = AudioCall()
     private val audioManager = app.getSystemService(AudioManager::class.java)
@@ -118,7 +180,11 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun hangUp() {
-        callEndpoint?.let { post(it, JSONObject().put("t", "call").put("a", "end")) }
+        if (groupHost) {
+            (invited + groupMembers).toSet().forEach { post(it, JSONObject().put("t", "call").put("a", "end")) }
+        } else {
+            callEndpoint?.let { post(it, JSONObject().put("t", "call").put("a", "end")) }
+        }
         stopCall()
     }
 
@@ -135,7 +201,7 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startCamera(ctx: Context, owner: LifecycleOwner) {
         val ep = callEndpoint ?: return
-        video.start(ctx, owner, frontCam) { pkt -> client.sendPayload(ep, Payload.fromBytes(pkt)) }
+        video.start(ctx, owner, frontCam) { pkt -> sendRaw(ep, pkt) }
     }
 
     fun stopCamera() = video.stop()
@@ -167,7 +233,8 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
             audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
             audioManager.isSpeakerphoneOn = speaker
             CallService.start(getApplication<Application>())
-            audio.start { pkt -> client.sendPayload(ep, Payload.fromBytes(pkt)) }
+            audio.start { pkt -> sendRaw(ep, pkt) }
+            startStats()
         } catch (e: Exception) {
             error = "Micro: ${e.message}"
             hangUp()
@@ -175,6 +242,10 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun stopCall() {
+        mixer.stop()
+        groupHost = false; callGroup = false
+        groupMembers.clear(); invited.clear()
+        handler.removeCallbacks(statsTick); kbpsUp = 0; kbpsDown = 0
         video.stop()
         callVideo = false; camOn = false; remoteCam = false; remoteFrame = null
         audio.stop()
@@ -188,6 +259,16 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun onCall(endpoint: String, peer: Peer, json: JSONObject) {
         if (!peer.priv) return // mila fanekena chat privé aloha
+        if (groupHost) {
+            when (json.getString("a")) {
+                "accept" -> if (endpoint in invited && endpoint !in groupMembers) {
+                    groupMembers.add(endpoint); mixer.add(endpoint)
+                    if (callState == CallState.OUTGOING) startGroupAudio()
+                }
+                "reject", "end" -> removeMember(endpoint)
+            }
+            return
+        }
         when (json.getString("a")) {
             "invite" -> if (callState != CallState.IDLE) {
                 post(endpoint, JSONObject().put("t", "call").put("a", "reject"))
@@ -195,6 +276,7 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
                 error = ""
                 callEndpoint = endpoint; callPeer = peer.nodeId; callState = CallState.INCOMING
                 callVideo = json.optBoolean("v", false); camOn = false
+                callGroup = json.optBoolean("g", false)
             }
             "accept" -> if (callState == CallState.OUTGOING && endpoint == callEndpoint) startAudio()
             "cam" -> if (endpoint == callEndpoint) {
@@ -464,7 +546,8 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
             if (ok) { retries.remove(id); error = ""; if (id !in auto) trust(id); flush() }
         }
         override fun onDisconnected(id: String) {
-            if (id == callEndpoint) stopCall()
+            if (groupHost && id in invited) removeMember(id)
+            else if (id == callEndpoint) stopCall()
             auto.remove(id); peers.remove(id)
         }
     }
@@ -472,8 +555,12 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
     private val payloads = object : PayloadCallback() {
         override fun onPayloadReceived(id: String, payload: Payload) {
             val raw = payload.asBytes() ?: return
+            rx.addAndGet(raw.size.toLong())
             if (raw.isNotEmpty() && raw[0] == AudioCall.MAGIC) {
-                if (callState == CallState.ACTIVE && id == callEndpoint) audio.enqueue(raw)
+                if (callState == CallState.ACTIVE) {
+                    if (groupHost) { if (id in groupMembers) mixer.onMember(id, raw) }
+                    else if (id == callEndpoint) audio.enqueue(raw)
+                }
                 return
             }
             if (raw.isNotEmpty() && raw[0] == VideoCall.MAGIC) {

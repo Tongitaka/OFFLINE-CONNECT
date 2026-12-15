@@ -2,6 +2,7 @@ package mg.offlineconnect.app.communication.video
 
 import android.content.Context
 import android.graphics.Rect
+import mg.offlineconnect.app.communication.PowerInfo
 import android.graphics.ImageFormat
 import android.graphics.YuvImage
 import android.os.SystemClock
@@ -43,11 +44,15 @@ class VideoCall {
     @Volatile private var lastSent = 0L
     @Volatile private var lastGood = 0L
     @Volatile private var lastAckAt = 0L
+    private var appCtx: Context? = null
+    @Volatile private var lowBattery = false
+    @Volatile private var lastBatteryCheck = 0L
 
     /** Antsoina amin'ny thread principal. [send] no mandefa ny packet. */
     @Synchronized
     fun start(context: Context, owner: LifecycleOwner, front: Boolean, send: (ByteArray) -> Unit) {
         stop()
+        appCtx = context.applicationContext
         running = true
         sent.set(0); acked.set(0)
         quality = 40; intervalMs = 150L
@@ -95,7 +100,13 @@ class VideoCall {
     private fun handle(img: ImageProxy, send: (ByteArray) -> Unit) {
         if (!running) return
         val now = SystemClock.elapsedRealtime()
-        if (now - lastSent < intervalMs) return
+        if (now - lastBatteryCheck > 10_000) {
+            appCtx?.let { lowBattery = PowerInfo.low(it) }
+            lastBatteryCheck = now
+        }
+        // batterie ambany: fps ambany sy kalitao ambany
+        val iv = if (lowBattery) maxOf(intervalMs, 400L) else intervalMs
+        if (now - lastSent < iv) return
         var inflight = sent.get() - acked.get()
         if (inflight >= 3) {
             // mihena ny kalitao sy ny fps
@@ -108,7 +119,7 @@ class VideoCall {
         }
         val w = img.width; val h = img.height
         val yuv = YuvImage(nv21(img), ImageFormat.NV21, w, h, null)
-        var q = quality
+        var q = if (lowBattery) minOf(quality, 35) else quality
         var jpeg: ByteArray
         var tries = 0
         do {

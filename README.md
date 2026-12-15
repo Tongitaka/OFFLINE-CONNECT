@@ -35,3 +35,8 @@ Erreur "Connexion: 8012 STATUS_ENDPOINT_IO_ERROR": manandrana indray ho azy (3 h
 - Antso vidéo mivantana (MJPEG 320x240 amin'ny Payload.fromBytes) miaraka amin'ny audio
 - Fampifanarahana kalitao/fps araka ny ack avy amin'ny mpandray
 - Camera ON/OFF (audio ihany), fanovana camera aloha/aoriana
+
+## V6 (0.7.0) - Groupe et optimisation
+- Antso audio vondrona: ny host (kintana) no mifangaro ny feo ary mandefa amin'ny mpandray tsirairay ny fangaro tsy misy ny feony manokana
+- Diagnostic: KB/s mandefa/mandray mandritra ny antso, batterie ao amin'ny efijery fandraisana
+- Batterie < 15 %: voafetra ny fps sy ny kalitao vidéo
