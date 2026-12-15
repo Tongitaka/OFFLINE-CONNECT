@@ -51,6 +51,7 @@ fun CallScreen(vm: NearbyViewModel) {
         Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         Alignment.CenterHorizontally
     ) {
+        Avatar(who, peer, 96.dp)
         Text(who, style = MaterialTheme.typography.headlineMedium)
         Text(when (vm.callState) {
             CallState.OUTGOING -> "Miantso…"
@@ -98,7 +99,7 @@ fun CallScreen(vm: NearbyViewModel) {
                         }
                     }
                 }
-                Button({ vm.hangUp() }) { Text("Ampitoviny") }
+                Button({ vm.hangUp() }, colors = ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color(0xFFE53935))) { Text("Ampitoviny") }
             }
             CallState.IDLE -> {}
         }

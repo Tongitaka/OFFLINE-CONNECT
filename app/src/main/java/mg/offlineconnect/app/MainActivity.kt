@@ -4,6 +4,9 @@ import android.Manifest
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.addCallback
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import mg.offlineconnect.app.ui.OcColors
 import mg.offlineconnect.app.communication.Notifier
 import androidx.activity.ComponentActivity
 import androidx.activity.viewModels
@@ -20,11 +23,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
-private val Colors = darkColorScheme(
-    primary = Color(0xFF00D4E8), onPrimary = Color(0xFF07122B),
-    background = Color(0xFF07122B), onBackground = Color.White
-)
-
 class MainActivity : ComponentActivity() {
     private val vm: NearbyViewModel by viewModels()
 
@@ -33,12 +31,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        )
         // Back: raha mikaroka, mankany ambadika fa tsy manakatona (mba tsy ho very ny fifandraisana)
         onBackPressedDispatcher.addCallback(this) {
             if (vm.running) moveTaskToBack(true) else { isEnabled = false; onBackPressedDispatcher.onBackPressed() }
         }
         setContent {
-            MaterialTheme(colorScheme = Colors) {
+            MaterialTheme(colorScheme = OcColors) {
                 Surface(Modifier.fillMaxSize()) { PermissionScreen { DiscoveryScreen(vm) } }
             }
         }

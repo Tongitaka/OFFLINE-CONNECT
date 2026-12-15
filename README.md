@@ -90,3 +90,10 @@ Rehefa voafafa tanteraka ny app (swipe avy amin'ny recents) dia mijanona ny fika
 ### Test
 1. Mifandray ny finday roa → Diagnostic: miseho ny lien sy ny RTT (aorian'ny ≤15 s). 2. Vonoy ny finday iray → "Tapaka" ao amin'ny tranga ary mitombo ny fanapahana.
 3. Alefaso hafatra → mitombo ny "Nalefa"/"Voaray". 4. "Fafana ny log" → averina zero ny isa.
+
+## V11 (0.12.0) - UI vaovao (tahaka ny maketa Messenger)
+- Thème mazava + volomparasy (violet), bubble violet (ianao) / gris (ankilany), avatar boribory misy litera
+- Bottom navigation: Chat · Antso · Vondrona · Profil; menu ☰ (Chats, Message Request misy badge, Archive, Diagnostic)
+- Lisitry ny resaka: hafatra farany, ora, isan'ny tsy novakiana; rindrina avatar ho an'ny fitaovana hita (tsindrio = hetsika)
+- Chat: header misy avatar, antso audio/vidéo; input boribory + bokotra alefa
+- Tsy novana ny lojika (Relay, chat privé, antso, vondrona, diagnostic)

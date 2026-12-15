@@ -1,6 +1,9 @@
 # OFFLINE CONNECT — Manuel utilisateur
 
-## 1. Écran d'accueil
+## 0. Nouvelle interface (V11)
+Navigation par **4 onglets** en bas : **Chat** (conversations, recherche, appareils à proximité), **Antso** (appels rapides audio/vidéo et appel de groupe), **Vondrona** (groupes) et **Profil** (nom, VISIBLE/INVISIBLE, Relay, démarrer/arrêter la recherche, diagnostic). Le **menu ☰** ouvre : *Chats*, *Message Request* (demandes de connexion et de chat privé en attente, avec pastille), *Archive* (appareils bloqués) et *Diagnostic réseau*. Dans l'onglet Chat, la rangée d'avatars en haut montre les appareils détectés : toucher un avatar ouvre ses actions (Hifandray, Ekena, Chat privé, Tapaho, Sakano). Chaque conversation affiche le dernier message, l'heure et le nombre de messages non lus. Dans un chat : bulles violettes (vos messages) et grises (reçus), boutons d'appel audio et vidéo dans l'en-tête.
+
+## 1. Écran d'accueil (ancienne présentation, mêmes fonctions)
 - **Node ID** : identifiant unique de votre téléphone (aucun compte nécessaire).
 - **Anaranao** : votre nom affiché (modifiable avant de démarrer la recherche).
 - **VISIBLE / INVISIBLE** : VISIBLE annonce votre présence ; INVISIBLE n'annonce rien mais vous pouvez rechercher les autres.

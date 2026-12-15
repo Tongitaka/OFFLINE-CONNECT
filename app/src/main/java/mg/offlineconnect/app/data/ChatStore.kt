@@ -11,6 +11,8 @@ data class Message(
     val sender: String = ""
 )
 
+data class LastMsg(val text: String, val mine: Boolean, val time: Long)
+
 data class Group(val id: String, val name: String, val members: List<String>, val owner: String = "", val rev: Int = 0)
 
 class ChatStore(context: Context) : SQLiteOpenHelper(context, "chat.db", null, 4) {
@@ -90,6 +92,16 @@ class ChatStore(context: Context) : SQLiteOpenHelper(context, "chat.db", null, 4
             "SELECT body FROM pkt WHERE body<>'' AND time>$limit ORDER BY time DESC LIMIT 200", null
         ).use { buildList { while (it.moveToNext()) add(it.getString(0)) } }
     }
+
+    fun last(peer: String): LastMsg? =
+        readableDatabase.rawQuery("SELECT body,mine,time FROM msg WHERE peer=? ORDER BY time DESC LIMIT 1", arrayOf(peer)).use {
+            if (it.moveToFirst()) LastMsg(it.getString(0), it.getInt(1) == 1, it.getLong(2)) else null
+        }
+
+    fun unread(peer: String, since: Long): Int =
+        readableDatabase.rawQuery("SELECT COUNT(*) FROM msg WHERE peer=? AND mine=0 AND time>$since", arrayOf(peer)).use {
+            if (it.moveToFirst()) it.getInt(0) else 0
+        }
 
     fun add(m: Message) {
         val v = ContentValues().apply {

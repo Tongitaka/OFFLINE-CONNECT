@@ -159,8 +159,26 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
-    fun openChat(peer: String?) { chat = peer; refresh() }
-    private fun refresh() { messages = chat?.let { store.messages(it) } ?: emptyList() }
+    // V11: efijery vaovao: tsy novakiana, hafatra farany, fangatahana
+    var inboxTick by mutableStateOf(0); private set
+    private val readPrefs = app.getSharedPreferences("read", 0)
+    fun lastMessage(key: String) = store.last(key)
+    fun unread(key: String): Int = store.unread(key, readPrefs.getLong(key, 0L))
+    fun requests(): List<Peer> = peers.values.filter {
+        (it.link == Link.PENDING && !it.accepted) || (it.link == Link.CONNECTED && it.wants && !it.priv)
+    }
+
+    fun openChat(peer: String?) {
+        val now = System.currentTimeMillis()
+        chat?.let { readPrefs.edit().putLong(it, now).apply() }   // nodina ny chat teo aloha
+        peer?.let { readPrefs.edit().putLong(it, now).apply() }
+        chat = peer; refresh()
+    }
+    private fun refresh() {
+        messages = chat?.let { store.messages(it) } ?: emptyList()
+        chat?.let { readPrefs.edit().putLong(it, System.currentTimeMillis()).apply() }   // efa novakiana ny hafatra vaovao rehefa misokatra ny chat
+        inboxTick++
+    }
 
     private fun endpointOf(peer: String) =
         peers.values.firstOrNull { it.nodeId == peer && it.link == Link.CONNECTED }?.endpointId
