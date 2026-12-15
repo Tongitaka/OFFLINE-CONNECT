@@ -152,8 +152,6 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    override fun onCleared() { stopCall(); super.onCleared() }
-
     fun send(text: String) {
         val peer = chat ?: return
         if (text.isBlank()) return
@@ -430,5 +428,5 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
         override fun onPayloadTransferUpdate(id: String, update: PayloadTransferUpdate) {}
     }
 
-    override fun onCleared() = stop()
+    override fun onCleared() { stop(); super.onCleared() }
 }
