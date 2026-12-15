@@ -2,6 +2,8 @@ package mg.offlineconnect.app.network.discovery
 
 import android.app.Application
 import android.content.Context
+import android.util.Base64
+import mg.offlineconnect.app.security.MediaCipher
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -84,6 +86,8 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
     var frontCam by mutableStateOf(true); private set
     var remoteFrame by mutableStateOf<Bitmap?>(null); private set
     private val video = VideoCall()
+    @Volatile private var callKey: ByteArray? = null
+    var secure by mutableStateOf(false); private set
     // V6: antso vondrona (host mifangaro)
     var groupHost by mutableStateOf(false); private set
     var callGroup by mutableStateOf(false); private set
@@ -107,20 +111,34 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
         handler.removeCallbacks(statsTick)
         handler.postDelayed(statsTick, 1000)
     }
+    // Tsy mandefa mihitsy raha tsy misy clé: tsy misy audio/vidéo tsy voasoratra
     private fun sendRaw(ep: String, pkt: ByteArray) {
-        tx.addAndGet(pkt.size.toLong())
-        client.sendPayload(ep, Payload.fromBytes(pkt))
+        val k = callKey ?: return
+        val sealed = MediaCipher.seal(k, pkt)
+        tx.addAndGet(sealed.size.toLong())
+        client.sendPayload(ep, Payload.fromBytes(sealed))
+    }
+
+    private fun wrapKey(peerNode: String, key: ByteArray): String? {
+        val enc = store.keys(peerNode)?.first ?: return null
+        return runCatching {
+            crypto.encrypt(enc, Base64.encodeToString(key, Base64.NO_WRAP), "$nodeId|$peerNode|call")
+        }.getOrNull()
     }
 
     fun groupCandidates() = peers.values.filter { it.link == Link.CONNECTED && it.priv }
 
     fun startGroup(endpoints: List<String>) {
         if (callState != CallState.IDLE || endpoints.size < 2) return
+        val key = MediaCipher.newKey()
+        val wraps = endpoints.map { ep -> ep to peers[ep]?.nodeId?.let { wrapKey(it, key) } }
+        if (wraps.any { it.second == null }) { error = "Fanalahidy tsy feno: mifandraisa indray amin'ny mpandray"; return }
+        callKey = key; secure = true
         error = ""
         groupHost = true; callPeer = "group"; callVideo = false; camOn = false
         callState = CallState.OUTGOING
         invited.clear(); invited.addAll(endpoints)
-        endpoints.forEach { post(it, JSONObject().put("t", "call").put("a", "invite").put("g", true)) }
+        wraps.forEach { (ep, w) -> post(ep, JSONObject().put("t", "call").put("a", "invite").put("g", true).put("k", w)) }
         handler.postDelayed({ if (groupHost && callState == CallState.OUTGOING) hangUp() }, 30_000)
     }
 
@@ -157,10 +175,14 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
         if (callState != CallState.IDLE) return
         val p = peers.values.firstOrNull { it.link == Link.CONNECTED && it.priv && it.nodeId == peer }
         if (p == null) { error = "Tsy mifandray mivantana amin'ity finday ity"; return }
+        val key = MediaCipher.newKey()
+        val wrapped = wrapKey(peer, key)
+        if (wrapped == null) { error = "Mifandraisa mivantana aminy indray mandeha aloha (fanalahidy)"; return }
+        callKey = key; secure = true
         error = ""
         callEndpoint = p.endpointId; callPeer = peer; callState = CallState.OUTGOING
         callVideo = withVideo; camOn = withVideo
-        post(p.endpointId, JSONObject().put("t", "call").put("a", "invite").put("v", withVideo))
+        post(p.endpointId, JSONObject().put("t", "call").put("a", "invite").put("v", withVideo).put("k", wrapped))
         handler.postDelayed({
             if (callState == CallState.OUTGOING) hangUp()
         }, 30_000)
@@ -242,6 +264,7 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun stopCall() {
+        callKey = null; secure = false
         mixer.stop()
         groupHost = false; callGroup = false
         groupMembers.clear(); invited.clear()
@@ -273,6 +296,15 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
             "invite" -> if (callState != CallState.IDLE) {
                 post(endpoint, JSONObject().put("t", "call").put("a", "reject"))
             } else {
+                val key = runCatching {
+                    Base64.decode(crypto.decrypt(json.optString("k", ""), "${peer.nodeId}|$nodeId|call"), Base64.NO_WRAP)
+                }.getOrNull()
+                if (key == null || key.size != 32) {
+                    post(endpoint, JSONObject().put("t", "call").put("a", "reject"))
+                    error = "Antso tsy voasoratra nolavina"
+                    return
+                }
+                callKey = key; secure = true
                 error = ""
                 callEndpoint = endpoint; callPeer = peer.nodeId; callState = CallState.INCOMING
                 callVideo = json.optBoolean("v", false); camOn = false
@@ -557,14 +589,20 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
             val raw = payload.asBytes() ?: return
             rx.addAndGet(raw.size.toLong())
             if (raw.isNotEmpty() && raw[0] == AudioCall.MAGIC) {
-                if (callState == CallState.ACTIVE) {
-                    if (groupHost) { if (id in groupMembers) mixer.onMember(id, raw) }
-                    else if (id == callEndpoint) audio.enqueue(raw)
+                val k = callKey
+                if (callState == CallState.ACTIVE && k != null) {
+                    val plain = MediaCipher.open(k, raw) ?: return
+                    if (groupHost) { if (id in groupMembers) mixer.onMember(id, plain) }
+                    else if (id == callEndpoint) audio.enqueue(plain)
                 }
                 return
             }
             if (raw.isNotEmpty() && raw[0] == VideoCall.MAGIC) {
-                if (callState == CallState.ACTIVE && id == callEndpoint) runCatching { onVideo(id, raw) }
+                val k = callKey
+                if (callState == CallState.ACTIVE && id == callEndpoint && k != null) {
+                    val plain = MediaCipher.open(k, raw) ?: return
+                    runCatching { onVideo(id, plain) }
+                }
                 return
             }
             if (raw.size == 1 && raw[0] == VideoCall.ACK) { video.onAck(); return }

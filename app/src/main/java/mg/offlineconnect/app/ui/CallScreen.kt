@@ -70,6 +70,7 @@ fun CallScreen(vm: NearbyViewModel) {
                 Text(if (vm.remoteCam) "Miandry sary…" else "Camera any aminy: OFF (audio ihany)")
             }
         }
+        if (vm.callState == CallState.ACTIVE && vm.secure) Text("🔒 Voasoratra (AES-256-GCM)", style = MaterialTheme.typography.bodySmall)
         if (vm.callState == CallState.ACTIVE) Text("↑ ${vm.kbpsUp} KB/s   ↓ ${vm.kbpsDown} KB/s", style = MaterialTheme.typography.bodySmall)
         if (vm.error.isNotEmpty()) Text(vm.error, color = MaterialTheme.colorScheme.error)
         when (vm.callState) {

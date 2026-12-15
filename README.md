@@ -40,3 +40,9 @@ Erreur "Connexion: 8012 STATUS_ENDPOINT_IO_ERROR": manandrana indray ho azy (3 h
 - Antso audio vondrona: ny host (kintana) no mifangaro ny feo ary mandefa amin'ny mpandray tsirairay ny fangaro tsy misy ny feony manokana
 - Diagnostic: KB/s mandefa/mandray mandritra ny antso, batterie ao amin'ny efijery fandraisana
 - Batterie < 15 %: voafetra ny fps sy ny kalitao vidéo
+
+## V6.1 (0.7.1) - Antso voasoratra (E2E)
+- Clé de session 256 bits isaky ny antso, alefa voasoratra amin'ny fanalahidin'ny mpandray (Tink ECIES)
+- Audio sy vidéo: AES-256-GCM isaky ny packet (nonce kisendrasendra, type authentifié)
+- Antso vondrona: clé iray ho an'ny vondrona; ny host ihany no mamaky sy manoratra indray ny fangaro
+- Tsy mandeha amin'ny version taloha (V6 sy ambany) ny antso: tsy maintsy havaozina ny finday roa
