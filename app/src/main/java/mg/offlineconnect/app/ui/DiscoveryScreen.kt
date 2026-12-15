@@ -44,6 +44,11 @@ fun DiscoveryScreen(vm: NearbyViewModel) {
                 TextButton({ showGroup = true }) { Text("Antso vondrona") }
                 if (showGroup) GroupCallDialog(vm) { showGroup = false }
             }
+            if (vm.contacts.size >= 2) {
+                var showNew by remember { mutableStateOf(false) }
+                TextButton({ showNew = true }) { Text("Vondrona chat vaovao") }
+                if (showNew) NewGroupDialog(vm) { showNew = false }
+            }
             Text("Hita: ${vm.peers.size} · Mifandray: ${vm.peers.values.count { it.link == Link.CONNECTED }}")
             if (vm.blocked.isNotEmpty())
                 TextButton(onClick = vm::unblockAll) { Text("Esory ny blocage (${vm.blocked.size})") }
@@ -80,6 +85,10 @@ fun DiscoveryScreen(vm: NearbyViewModel) {
                     if (peer.link == Link.PENDING) Text("Code: ${peer.code} (tokony hitovy amin'ny roa)")
                 }
             }
+        }
+        if (vm.groups.isNotEmpty()) item { Text("Vondrona") }
+        items(vm.groups, key = { "g" + it.id }) { g ->
+            TextButton({ vm.openChat("g:" + g.id) }) { Text("${g.name} · ${g.members.size} mpikambana") }
         }
         if (vm.contacts.isNotEmpty()) item { Text("Resaka voatahiry") }
         items(vm.contacts.toList(), key = { "c" + it.first }) { (peer, name) ->

@@ -6,17 +6,48 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 // status: 0 = miandry, 1 = lasa, 2 = voaray
-data class Message(val id: String, val peer: String, val mine: Boolean, val text: String, val status: Int)
+data class Message(
+    val id: String, val peer: String, val mine: Boolean, val text: String, val status: Int,
+    val sender: String = ""
+)
 
-class ChatStore(context: Context) : SQLiteOpenHelper(context, "chat.db", null, 2) {
+data class Group(val id: String, val name: String, val members: List<String>)
+
+class ChatStore(context: Context) : SQLiteOpenHelper(context, "chat.db", null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE msg(id TEXT, peer TEXT, mine INTEGER, body TEXT, status INTEGER, time INTEGER, PRIMARY KEY(id, peer, mine))")
         db.execSQL("CREATE TABLE contact(peer TEXT PRIMARY KEY, name TEXT)")
-        onUpgrade(db, 1, 2)
+        onUpgrade(db, 1, 3)
     }
     override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
-        db.execSQL("CREATE TABLE key(peer TEXT PRIMARY KEY, enc TEXT, sig TEXT)")
-        db.execSQL("CREATE TABLE pkt(id TEXT PRIMARY KEY, body TEXT, time INTEGER)")
+        if (old < 2) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS key(peer TEXT PRIMARY KEY, enc TEXT, sig TEXT)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS pkt(id TEXT PRIMARY KEY, body TEXT, time INTEGER)")
+        }
+        if (old < 3) {
+            db.execSQL("ALTER TABLE msg ADD COLUMN sender TEXT")
+            db.execSQL("CREATE TABLE IF NOT EXISTS grp(id TEXT PRIMARY KEY, name TEXT, members TEXT)")
+        }
+    }
+
+    fun saveGroup(g: Group) {
+        val v = ContentValues().apply {
+            put("id", g.id); put("name", g.name); put("members", g.members.joinToString(","))
+        }
+        // IGNORE: tsy azon'ny mpikambana iray manova ny vondrona efa hita
+        writableDatabase.insertWithOnConflict("grp", null, v, SQLiteDatabase.CONFLICT_IGNORE)
+    }
+
+    fun groups(): List<Group> =
+        readableDatabase.rawQuery("SELECT id,name,members FROM grp ORDER BY name", null).use {
+            buildList { while (it.moveToNext()) add(Group(it.getString(0), it.getString(1), it.getString(2).split(",").filter { m -> m.isNotEmpty() })) }
+        }
+
+    fun group(id: String): Group? = groups().firstOrNull { it.id == id }
+
+    fun deleteGroup(id: String) {
+        writableDatabase.delete("grp", "id=?", arrayOf(id))
+        writableDatabase.delete("msg", "peer=?", arrayOf("g:$id"))
     }
 
     fun saveKeys(peer: String, enc: String, sig: String) {
@@ -51,6 +82,7 @@ class ChatStore(context: Context) : SQLiteOpenHelper(context, "chat.db", null, 2
         val v = ContentValues().apply {
             put("id", m.id); put("peer", m.peer); put("mine", if (m.mine) 1 else 0)
             put("body", m.text); put("status", m.status); put("time", System.currentTimeMillis())
+            put("sender", m.sender)
         }
         writableDatabase.insertWithOnConflict("msg", null, v, SQLiteDatabase.CONFLICT_IGNORE)
     }
@@ -62,8 +94,8 @@ class ChatStore(context: Context) : SQLiteOpenHelper(context, "chat.db", null, 2
     }
 
     fun messages(peer: String): List<Message> =
-        readableDatabase.rawQuery("SELECT id,mine,body,status FROM msg WHERE peer=? ORDER BY time", arrayOf(peer)).use {
-            buildList { while (it.moveToNext()) add(Message(it.getString(0), peer, it.getInt(1) == 1, it.getString(2), it.getInt(3))) }
+        readableDatabase.rawQuery("SELECT id,mine,body,status,sender FROM msg WHERE peer=? ORDER BY time", arrayOf(peer)).use {
+            buildList { while (it.moveToNext()) add(Message(it.getString(0), peer, it.getInt(1) == 1, it.getString(2), it.getInt(3), it.getString(4) ?: "")) }
         }
 
     fun saveContact(peer: String, name: String) {

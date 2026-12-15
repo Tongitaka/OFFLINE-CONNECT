@@ -17,6 +17,7 @@ import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import java.util.UUID
+import org.json.JSONArray
 import org.json.JSONObject
 import mg.offlineconnect.app.data.*
 import mg.offlineconnect.app.communication.audio.AudioCall
@@ -63,6 +64,53 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
     var chat by mutableStateOf<String?>(null); private set
     var messages by mutableStateOf(listOf<Message>()); private set
     var contacts by mutableStateOf(store.contacts()); private set
+    var groups by mutableStateOf(store.groups()); private set
+    private val gpending = HashMap<String, Pair<String, String>>()   // packet id -> (msg id, conversation)
+
+    fun chatTitle(key: String): String =
+        if (key.startsWith("g:")) groups.firstOrNull { it.id == key.removePrefix("g:") }?.name ?: "Vondrona"
+        else contacts[key] ?: key.take(8)
+
+    fun groupMemberIds(key: String): List<String> =
+        groups.firstOrNull { it.id == key.removePrefix("g:") }?.members ?: emptyList()
+
+    /** Contacts izay manana fanalahidy (azo ampiana ao anaty vondrona). */
+    fun groupChatCandidates(): Map<String, String> = contacts.filter { store.keys(it.key) != null }
+
+    fun createGroup(name: String, members: List<String>) {
+        val clean = name.replace("|", "").trim().take(40)
+        if (clean.isEmpty() || members.size < 2) return
+        val g = Group(UUID.randomUUID().toString(), clean, (members + nodeId).distinct())
+        store.saveGroup(g)
+        groups = store.groups()
+        openChat("g:" + g.id)
+    }
+
+    fun deleteGroup(key: String) {
+        store.deleteGroup(key.removePrefix("g:"))
+        groups = store.groups()
+        openChat(null)
+    }
+
+    private fun sendGroup(key: String, text: String) {
+        val g = groups.firstOrNull { it.id == key.removePrefix("g:") } ?: return
+        val body = text.take(2000)
+        val mid = UUID.randomUUID().toString()
+        store.add(Message(mid, key, true, body, 0, nodeId))
+        val plain = JSONObject().put("g", g.id).put("n", g.name).put("m", JSONArray(g.members))
+            .put("i", mid).put("x", body).toString()
+        var skipped = 0
+        for (m in g.members) {
+            if (m == nodeId) continue
+            val enc = store.keys(m)?.first
+            if (enc == null) { skipped++; continue }
+            val pktId = "$mid-${m.take(8)}"
+            gpending[pktId] = mid to key
+            emit(pktId, "gmsg", m, crypto.encrypt(enc, plain, "$nodeId|$m|$pktId"))
+        }
+        if (skipped > 0) error = "Tsy nahazo ny hafatra: $skipped (tsy mbola nifanakalo fanalahidy)"
+        refresh()
+    }
 
     fun openChat(peer: String?) { chat = peer; refresh() }
     private fun refresh() { messages = chat?.let { store.messages(it) } ?: emptyList() }
@@ -322,6 +370,7 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
     fun send(text: String) {
         val peer = chat ?: return
         if (text.isBlank()) return
+        if (peer.startsWith("g:")) { sendGroup(peer, text); return }
         val known = store.keys(peer)
         if (known == null) { error = "Mifandraisa mivantana aminy indray mandeha aloha"; return }
         val id = UUID.randomUUID().toString()
@@ -354,6 +403,8 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
             post(peer.endpointId, p).addOnSuccessListener {
                 if (p.getString("from") == nodeId && p.getString("k") == "msg") {
                     store.status(p.getString("id"), p.getString("to"), 1); refresh()
+                } else if (p.getString("from") == nodeId && p.getString("k") == "gmsg") {
+                    gpending[p.getString("id")]?.let { store.status(it.first, it.second, 1); refresh() }
                 }
             }
         }
@@ -395,7 +446,23 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
             }
             store.add(Message(id, from, false, text, 2))
             emit("a-$id", "ack", from, id)
+        } else if (kind == "gmsg") {
+            val plain = try {
+                JSONObject(crypto.decrypt(p.getString("c"), "$from|$nodeId|$id"))
+            } catch (e: Exception) {
+                error = "Tsy voaray ny hafatra vondrona (chiffrement diso)"
+                return
+            }
+            val members = plain.getJSONArray("m").let { a -> List(a.length()) { a.getString(it) } }
+            // ekena ihany raha mpikambana ny mpandefa sy izaho
+            if (from !in members || nodeId !in members) return
+            val gid = plain.getString("g")
+            store.saveGroup(Group(gid, plain.getString("n").take(40), members))
+            groups = store.groups()
+            store.add(Message(plain.getString("i"), "g:$gid", false, plain.getString("x").take(2000), 2, from))
+            emit("a-$id", "ack", from, id)
         } else {
+            gpending.remove(p.getString("c"))?.let { store.status(it.first, it.second, 2) }
             store.status(p.getString("c"), from, 2)
             store.done(p.getString("c"))
         }

@@ -16,20 +16,28 @@ import mg.offlineconnect.app.network.discovery.NearbyViewModel
 fun ChatScreen(vm: NearbyViewModel) {
     val peer = vm.chat ?: return
     var draft by rememberSaveable(peer) { mutableStateOf("") }
+    val isGroup = peer.startsWith("g:")
     BackHandler { vm.openChat(null) }
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
         Row {
             TextButton({ vm.openChat(null) }) { Text("← Hiverina") }
-            TextButton({ vm.call(peer) }, enabled = vm.canCall(peer)) { Text("Antso audio") }
-            VideoCallButton(vm, peer, vm.canCall(peer))
+            if (!isGroup) {
+                TextButton({ vm.call(peer) }, enabled = vm.canCall(peer)) { Text("Antso audio") }
+                VideoCallButton(vm, peer, vm.canCall(peer))
+            } else {
+                TextButton({ vm.deleteGroup(peer) }) { Text("Fafao ity vondrona") }
+            }
         }
-        Text(vm.contacts[peer] ?: peer.take(8), style = MaterialTheme.typography.titleLarge)
-        Text(if (vm.ready(peer)) "Misy lalana · voaaro" else "Tsy misy lalana: miandry")
+        Text(vm.chatTitle(peer), style = MaterialTheme.typography.titleLarge)
+        if (isGroup) Text("Mpikambana: ${vm.groupMemberIds(peer).size}")
+        else Text(if (vm.ready(peer)) "Misy lalana · voaaro" else "Tsy misy lalana: miandry")
         if (vm.error.isNotEmpty()) Text(vm.error, color = MaterialTheme.colorScheme.error)
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), reverseLayout = true) {
             items(vm.messages.asReversed()) { m ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     horizontalAlignment = if (m.mine) Alignment.End else Alignment.Start) {
+                    if (isGroup && !m.mine) Text(vm.contacts[m.sender] ?: m.sender.take(8),
+                        style = MaterialTheme.typography.labelSmall)
                     Card { Text(m.text, Modifier.padding(12.dp)) }
                     if (m.mine) Text(listOf("Miandry", "Lasa", "Voaray")[m.status],
                         style = MaterialTheme.typography.labelSmall)

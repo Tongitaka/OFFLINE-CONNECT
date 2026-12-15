@@ -46,3 +46,9 @@ Erreur "Connexion: 8012 STATUS_ENDPOINT_IO_ERROR": manandrana indray ho azy (3 h
 - Audio sy vidéo: AES-256-GCM isaky ny packet (nonce kisendrasendra, type authentifié)
 - Antso vondrona: clé iray ho an'ny vondrona; ny host ihany no mamaky sy manoratra indray ny fangaro
 - Tsy mandeha amin'ny version taloha (V6 sy ambany) ny antso: tsy maintsy havaozina ny finday roa
+
+## V7 (0.8.0) - Chat vondrona
+- Vondrona: anarana + mpikambana (contacts misy fanalahidy). Isaky ny hafatra dia alefa ho an'ny mpikambana tsirairay,
+  voasoratra amin'ny fanalahidiny sy voasonia, ary mandalo ny Relay Mesh / Store and Forward mahazatra
+- Ny mpandray dia manaiky ihany raha mpikambana ny mpandefa sy izy; ny vondrona efa hita dia tsy azon'ny hafa ovaina
+- Mila nifanakalo fanalahidy (chat privé) ny mpikambana mifanindry mba hifandray
