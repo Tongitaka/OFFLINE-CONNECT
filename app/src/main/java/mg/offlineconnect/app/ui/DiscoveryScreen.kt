@@ -24,6 +24,7 @@ private fun Toggle(label: String, value: Boolean, onChange: (Boolean) -> Unit) {
 fun DiscoveryScreen(vm: NearbyViewModel) {
     if (vm.callState != CallState.IDLE) { CallScreen(vm); return }
     if (vm.chat != null) { ChatScreen(vm); return }
+    if (vm.showDiag) { DiagnosticScreen(vm); return }
     LazyColumn(Modifier.safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Text("OFFLINE CONNECT", style = MaterialTheme.typography.headlineMedium)
@@ -49,6 +50,7 @@ fun DiscoveryScreen(vm: NearbyViewModel) {
                 TextButton({ showNew = true }) { Text("Vondrona chat vaovao") }
                 if (showNew) NewGroupDialog(vm) { showNew = false }
             }
+            TextButton({ vm.openDiag(true) }) { Text("Diagnostic réseau") }
             Text("Hita: ${vm.peers.size} · Mifandray: ${vm.peers.values.count { it.link == Link.CONNECTED }}")
             if (vm.blocked.isNotEmpty())
                 TextButton(onClick = vm::unblockAll) { Text("Esory ny blocage (${vm.blocked.size})") }

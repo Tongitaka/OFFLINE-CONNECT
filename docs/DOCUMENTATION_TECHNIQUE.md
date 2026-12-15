@@ -39,3 +39,8 @@ Application Android (Kotlin, Jetpack Compose, minSdk 26, target 35). Modules :
 - Gestion des membres : seul le propriétaire (créateur) peut ajouter/retirer ; les groupes créés avant V9 ne sont pas modifiables. Notifications et service de premier plan : voir V8 (arrêt si l'application est fermée depuis les récents).
 - Débit/latence variables selon Bluetooth ou Wi-Fi.
 - Pas de tests de charge multi-appareils automatisés (voir rapport de tests).
+
+## 6. Diagnostic réseau (V10)
+- `NetDiag` : compteurs et journal en mémoire (thread-safe), mis à jour par `NearbyViewModel` (connexion/déconnexion, octets par lien, messages envoyés/reçus/relayés/rejetés).
+- Protocole : `ping {ts}` toutes les 15 s vers chaque lien connecté ; `pong {ts}` en réponse ; le RTT est calculé avec l'horloge de l'émetteur. Qualité approximative : < 150 ms bonne, < 500 ms moyenne, sinon mauvaise ; « mety ho tapaka » si aucun trafic reçu depuis 45 s.
+- L'écran `DiagnosticScreen` relit les valeurs chaque seconde ; la file Store and Forward est comptée toutes les 5 s.

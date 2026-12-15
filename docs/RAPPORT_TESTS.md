@@ -22,6 +22,8 @@ Légende : ✅ réussi · ❌ échec · — non testé. Renseigner modèle, vers
 | 16 | Découverte/relais maintenus écran éteint (5 min) | | | |
 | 17 | Ajout/retrait de membres par le propriétaire du groupe | | | |
 | 18 | Un non-propriétaire ne peut pas modifier le groupe | | | |
+| 15 | Diagnostic : liens, RTT, octets, journal des coupures | | | Couper un téléphone → « Tapaka » dans le journal |
+| 16 | Diagnostic : messages en attente puis livrés (compteur) | | | |
 
 ## Mesures à relever
 - Latence audio perçue (ms), débit KB/s affiché, durée avant coupure, consommation batterie par heure d'appel.

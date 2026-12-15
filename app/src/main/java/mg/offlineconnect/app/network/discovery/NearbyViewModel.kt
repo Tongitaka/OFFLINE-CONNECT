@@ -51,6 +51,21 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
     var error by mutableStateOf(""); private set
     var blocked by mutableStateOf(prefs.getStringSet("blocked", emptySet())!!.toSet()); private set
     val peers = mutableStateMapOf<String, Peer>()
+    // V10: diagnostic réseau
+    val diag = NetDiag()
+    var showDiag by mutableStateOf(false); private set
+    fun openDiag(value: Boolean) { showDiag = value }
+    fun diagPending(): Int = store.waiting().size
+    private val pingTick = object : Runnable {
+        override fun run() {
+            if (!running) return
+            val ts = System.currentTimeMillis()
+            peers.values.filter { it.link == Link.CONNECTED }.forEach {
+                post(it.endpointId, JSONObject().put("t", "ping").put("ts", ts))
+            }
+            handler.postDelayed(this, 15_000)
+        }
+    }
 
     private fun announce(mode: String = "P") = "$nodeId|${if (relay) 1 else 0}|${name.ifBlank { "Anonyme" }}|$mode"
 
@@ -195,6 +210,7 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
     private fun sendRaw(ep: String, pkt: ByteArray) {
         val k = callKey ?: return
         val sealed = MediaCipher.seal(k, pkt)
+        diag.tx(ep, sealed.size)
         tx.addAndGet(sealed.size.toLong())
         client.sendPayload(ep, Payload.fromBytes(sealed))
     }
@@ -427,6 +443,7 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun post(endpoint: String, json: JSONObject) =
         client.sendPayload(endpoint, Payload.fromBytes(json.toString().toByteArray()))
+            .also { diag.tx(endpoint, json.toString().length) }
 
     private fun signed(p: JSONObject) =
         listOf("id", "k", "from", "to", "c").joinToString("|") { p.getString(it) }
@@ -435,6 +452,7 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
         val p = JSONObject().put("t", "mesh").put("id", id).put("k", kind)
             .put("from", nodeId).put("to", to).put("c", content).put("ttl", 6)
         p.put("s", crypto.sign(signed(p)))
+        if (kind == "msg" || kind == "gmsg") diag.sent.incrementAndGet()
         store.keep(id, p.toString())
         forward(p, null)
     }
@@ -467,6 +485,7 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
         if (to != nodeId) {
             p.put("ttl", minOf(p.getInt("ttl"), 6) - 1)
             if (store.keep(id, p.toString())) {
+                diag.forwarded.incrementAndGet()
                 if (kind == "ack") store.done(p.getString("c"))
                 forward(p, endpoint)
             }
@@ -480,9 +499,11 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
             crypto.verify(known.second, p.getString("s"), signed(p))
         } catch (e: Exception) {
             error = "Hafatra tsy marina nolavina"
+            diag.reject("Sonia diso avy amin'i ${peers[endpoint]?.name ?: "?"}")
             return
         }
         if (!store.keep(id, "")) return
+        if (kind == "msg" || kind == "gmsg") diag.received.incrementAndGet()
         if (kind == "msg") {
             val text = try {
                 crypto.decrypt(p.getString("c"), "$from|$nodeId|$id")
@@ -585,6 +606,8 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
                 flush()
             }
             "mesh" -> route(endpoint, json)
+            "ping" -> post(endpoint, JSONObject().put("t", "pong").put("ts", json.optLong("ts")))
+            "pong" -> diag.rtt(endpoint, (System.currentTimeMillis() - json.optLong("ts")).toInt().coerceAtLeast(0))
             "call" -> onCall(endpoint, peer, json)
         }
     }
@@ -619,6 +642,8 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
     fun start() {
         error = ""
         running = true
+        handler.removeCallbacks(pingTick)
+        handler.postDelayed(pingTick, 5_000)
         MeshService.start(getApplication<Application>())
         advertise()
         client.startDiscovery(serviceId, discovery,
@@ -631,6 +656,8 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
         client.stopDiscovery()
         client.stopAllEndpoints()
         stopCall()
+        handler.removeCallbacks(pingTick)
+        diag.links.clear()
         notified.clear()
         MeshService.stop(getApplication<Application>())
         retries.clear()
@@ -727,10 +754,13 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
         }
         override fun onConnectionResult(id: String, result: ConnectionResolution) {
             val ok = result.status.isSuccess
+            if (ok) diag.up(id, peers[id]?.name ?: id)
+            else diag.log("Fifandraisana tsy nahomby (kaody ${result.status.statusCode}) ${peers[id]?.name ?: ""}")
             update(id) { it.copy(link = if (ok) Link.CONNECTED else Link.FOUND, accepted = false) }
             if (ok) { retries.remove(id); error = ""; if (id !in auto) trust(id); flush() }
         }
         override fun onDisconnected(id: String) {
+            diag.down(id, peers[id]?.name ?: id)
             if (groupHost && id in invited) removeMember(id)
             else if (id == callEndpoint) stopCall()
             auto.remove(id); peers.remove(id)
@@ -741,6 +771,7 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
         override fun onPayloadReceived(id: String, payload: Payload) {
             val raw = payload.asBytes() ?: return
             rx.addAndGet(raw.size.toLong())
+            diag.rx(id, raw.size)
             if (raw.isNotEmpty() && raw[0] == AudioCall.MAGIC) {
                 val k = callKey
                 if (callState == CallState.ACTIVE && k != null) {

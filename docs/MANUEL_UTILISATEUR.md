@@ -34,3 +34,6 @@
 - Rester à quelques mètres l'un de l'autre pour les appels ; Wi-Fi activé améliore le débit.
 - Garder l'écran allumé pendant un appel.
 - Les deux téléphones doivent avoir la même version pour les appels (V6.1 ou plus).
+
+## 7. Diagnostic réseau
+Bouton **Diagnostic réseau** sur l'écran d'accueil. Il affiche : état de la recherche (VISIBLE/INVISIBLE, Relay), batterie, nombre d'appareils détectés / connectés / relais actifs, messages en attente (Store and Forward), compteurs (envoyés, reçus, relayés, rejetés), nombre d'interruptions, débit d'appel en cours, et pour chaque lien : qualité approximative (mesurée par un ping toutes les 15 s : < 150 ms bonne, < 500 ms moyenne, sinon mauvaise), octets échangés et durée. Le journal en bas liste les connexions, coupures et erreurs récentes (60 maximum) ; **Fafana ny log** remet les compteurs à zéro.

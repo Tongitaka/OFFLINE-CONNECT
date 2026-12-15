@@ -81,3 +81,12 @@ Rehefa voafafa tanteraka ny app (swipe avy amin'ny recents) dia mijanona ny fika
 1. A mamorona vondrona A+B+C → B sy C mahita ny vondrona (notification). 2. A: Mpikambana → Ampio D → D mahita ny vondrona.
 3. A: Esory C → C mahazo notification, tsy mahita ny vondrona; hafatra taorian'izay tsy tonga any aminy.
 4. B (tsy tompony) tsy mahita "Esory"/"Ampio". 5. Vonoy D, A manampy D → ampio D rehefa mifandray indray: miseho ny vondrona.
+
+## V10 (0.11.0) - Diagnostic réseau (Cahier §4.10)
+- Efijery "Diagnostic réseau" (bokotra ao amin'ny efijery fandraisana): fitaovana hita/mifandray/relay mandeha, hafatra miandry (Store and Forward),
+  isa (nalefa, voaray, nampitaina, nolavina), fanapahana, batterie, KB/s antso
+- Fifandraisana tsirairay: kalitao tombanana (ping/pong isaky ny 15 s: RTT), KB ↑/↓, faharetana
+- Tranga (60 farany): fifandraisana, fanapahana, hadisoana (kaody Nearby), sonia diso
+### Test
+1. Mifandray ny finday roa → Diagnostic: miseho ny lien sy ny RTT (aorian'ny ≤15 s). 2. Vonoy ny finday iray → "Tapaka" ao amin'ny tranga ary mitombo ny fanapahana.
+3. Alefaso hafatra → mitombo ny "Nalefa"/"Voaray". 4. "Fafana ny log" → averina zero ny isa.
