@@ -13,9 +13,9 @@ class AudioCall {
     companion object {
         const val RATE = 16000
         const val FRAME = 640          // 20 ms
-        const val FRAMES_PER_PACKET = 3
+        const val FRAMES_PER_PACKET = 2   // 40 ms (3 = 60 ms, 1 = 20 ms)
         const val MAGIC: Byte = 0x7F   // tsy mitovy amin'ny '{' (JSON)
-        private const val MAX_QUEUE = 8
+        private const val MAX_QUEUE = 3   // > 3 packet (120 ms) dia mandrodrana mba hihaingana ny feo
     }
 
     @Volatile var muted = false
@@ -76,7 +76,8 @@ class AudioCall {
                 .setSampleRate(RATE)
                 .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                 .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-            .setBufferSizeInBytes(maxOf(outMin, FRAME * 8))
+            .setBufferSizeInBytes(maxOf(outMin, FRAME * 2))
+            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
         track = t
@@ -96,7 +97,7 @@ class AudioCall {
     /** Antsoina rehefa tonga ny packet avy amin'ny ankilany. */
     fun enqueue(pkt: ByteArray) {
         if (!active || pkt.size <= 1) return
-        while (queue.size >= MAX_QUEUE) queue.poll() // manalavitra ny latency
+        if (queue.size >= MAX_QUEUE) queue.clear() // mandany ny taloha, tsy mitombo ny latency
         queue.offer(pkt)
     }
 
