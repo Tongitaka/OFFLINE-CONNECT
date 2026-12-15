@@ -52,3 +52,7 @@ Erreur "Connexion: 8012 STATUS_ENDPOINT_IO_ERROR": manandrana indray ho azy (3 h
   voasoratra amin'ny fanalahidiny sy voasonia, ary mandalo ny Relay Mesh / Store and Forward mahazatra
 - Ny mpandray dia manaiky ihany raha mpikambana ny mpandefa sy izy; ny vondrona efa hita dia tsy azon'ny hafa ovaina
 - Mila nifanakalo fanalahidy (chat privé) ny mpikambana mifanindry mba hifandray
+
+## V7.1 (0.8.1)
+- Invite d'appel signée (rejet d'une invitation dont la signature ne correspond pas à la clé enregistrée)
+- Livrables dans docs/: GUIDE_INSTALLATION, MANUEL_UTILISATEUR, DOCUMENTATION_TECHNIQUE, RAPPORT_TESTS

@@ -167,6 +167,10 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
         client.sendPayload(ep, Payload.fromBytes(sealed))
     }
 
+    // Sonia ny invite: miaro amin'ny invite sandoka (voafatotra amin'ny fanalahidy voatahiry)
+    private fun inviteData(from: String, to: String, k: String, v: Boolean, g: Boolean) =
+        "invite|$from|$to|$k|$v|$g"
+
     private fun wrapKey(peerNode: String, key: ByteArray): String? {
         val enc = store.keys(peerNode)?.first ?: return null
         return runCatching {
@@ -186,7 +190,11 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
         groupHost = true; callPeer = "group"; callVideo = false; camOn = false
         callState = CallState.OUTGOING
         invited.clear(); invited.addAll(endpoints)
-        wraps.forEach { (ep, w) -> post(ep, JSONObject().put("t", "call").put("a", "invite").put("g", true).put("k", w)) }
+        wraps.forEach { (ep, w) ->
+            val node = peers[ep]?.nodeId ?: return@forEach
+            post(ep, JSONObject().put("t", "call").put("a", "invite").put("g", true).put("k", w)
+                .put("s", crypto.sign(inviteData(nodeId, node, w ?: "", false, true))))
+        }
         handler.postDelayed({ if (groupHost && callState == CallState.OUTGOING) hangUp() }, 30_000)
     }
 
@@ -230,7 +238,8 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
         error = ""
         callEndpoint = p.endpointId; callPeer = peer; callState = CallState.OUTGOING
         callVideo = withVideo; camOn = withVideo
-        post(p.endpointId, JSONObject().put("t", "call").put("a", "invite").put("v", withVideo).put("k", wrapped))
+        post(p.endpointId, JSONObject().put("t", "call").put("a", "invite").put("v", withVideo).put("k", wrapped)
+            .put("s", crypto.sign(inviteData(nodeId, peer, wrapped, withVideo, false))))
         handler.postDelayed({
             if (callState == CallState.OUTGOING) hangUp()
         }, 30_000)
@@ -344,7 +353,12 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
             "invite" -> if (callState != CallState.IDLE) {
                 post(endpoint, JSONObject().put("t", "call").put("a", "reject"))
             } else {
-                val key = runCatching {
+                val sigOk = runCatching {
+                    crypto.verify(store.keys(peer.nodeId)!!.second, json.getString("s"),
+                        inviteData(peer.nodeId, nodeId, json.optString("k", ""),
+                            json.optBoolean("v", false), json.optBoolean("g", false)))
+                }.isSuccess
+                val key = if (!sigOk) null else runCatching {
                     Base64.decode(crypto.decrypt(json.optString("k", ""), "${peer.nodeId}|$nodeId|call"), Base64.NO_WRAP)
                 }.getOrNull()
                 if (key == null || key.size != 32) {
