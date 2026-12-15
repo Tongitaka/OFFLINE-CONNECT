@@ -1,4 +1,4 @@
-# Offline Connect v0.5.1 — V4.1 (fanitsiana Connexion 8012)
+# Offline Connect v0.9.0 — V8 (notification + service ambadika)
 Fanelezana voafehy (TTL 6, id tokana), Store and Forward 24 ora, sonia + chiffrement de bout en bout.
 
 ## Test 3 finday (A, B, C), mode avion, Relay ON daholo (alohan'ny "Atombohy")
@@ -56,3 +56,16 @@ Erreur "Connexion: 8012 STATUS_ENDPOINT_IO_ERROR": manandrana indray ho azy (3 h
 ## V7.1 (0.8.1)
 - Invite d'appel signée (rejet d'une invitation dont la signature ne correspond pas à la clé enregistrée)
 - Livrables dans docs/: GUIDE_INSTALLATION, MANUEL_UTILISATEUR, DOCUMENTATION_TECHNIQUE, RAPPORT_TESTS
+
+## V8 (0.9.0) - Notification sy service ambadika (Cahier §4.2, §7 Énergie/Résilience)
+- Notification hafatra vaovao (privé sy vondrona) rehefa tsy eo aloha ny app; tsy aseho amin'ny efijery misokatra ny votoatiny
+- Notification "Fitaovana hita" (indray mandeha isaky ny fitaovana) rehefa ao ambadika
+- Foreground service (connectedDevice): mitazona ny fikarohana sy ny Relay rehefa ao ambadika / mikatona ny efijery
+- Bouton Back: mankany ambadika raha mikaroka (tsy manapaka); "Ajanony" no mampitsahatra ny service
+- Android 13+: fangatahana permission notification misaraka (tsy manakana ny app raha lavina)
+### Test
+1. Atombohy ny fikarohana, ekeo ny notification. 2. Back → mijanona ao ambadika, misy notification maharitra.
+3. Avy amin'ny finday hafa: alefaso hafatra → notification miseho. Tsindrio → misokatra ny app.
+4. Vonoy ny efijery 5 min → mbola tonga ny hafatra. 5. "Ajanony" → miala ny notification maharitra.
+### Fetra
+Rehefa voafafa tanteraka ny app (swipe avy amin'ny recents) dia mijanona ny fikarohana. Ny fanamafisana batterie ataon'ny mpanamboatra (Xiaomi, Oppo, Tecno...) dia mety hanapaka ny service: esory ny optimisation batterie ho an'ny app.

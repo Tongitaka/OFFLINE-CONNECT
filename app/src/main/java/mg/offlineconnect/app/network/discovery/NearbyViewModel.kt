@@ -1,6 +1,8 @@
 package mg.offlineconnect.app.network.discovery
 
 import android.app.Application
+import mg.offlineconnect.app.communication.Notifier
+import mg.offlineconnect.app.services.MeshService
 import android.content.Context
 import android.util.Base64
 import mg.offlineconnect.app.security.MediaCipher
@@ -459,6 +461,7 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
                 return
             }
             store.add(Message(id, from, false, text, 2))
+            if (chat != from) Notifier.message(getApplication<Application>(), contacts[from] ?: from.take(8), text)
             emit("a-$id", "ack", from, id)
         } else if (kind == "gmsg") {
             val plain = try {
@@ -474,6 +477,7 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
             store.saveGroup(Group(gid, plain.getString("n").take(40), members))
             groups = store.groups()
             store.add(Message(plain.getString("i"), "g:$gid", false, plain.getString("x").take(2000), 2, from))
+            if (chat != "g:$gid") Notifier.message(getApplication<Application>(), "Vondrona · " + plain.getString("n").take(40), (contacts[from] ?: from.take(8)) + ": " + plain.getString("x"))
             emit("a-$id", "ack", from, id)
         } else {
             gpending.remove(p.getString("c"))?.let { store.status(it.first, it.second, 2) }
@@ -548,9 +552,12 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
             .addOnFailureListener { error = "Advertising: ${it.message}" }
     }
 
+    private val notified = mutableSetOf<String>()
+
     fun start() {
         error = ""
         running = true
+        MeshService.start(getApplication<Application>())
         advertise()
         client.startDiscovery(serviceId, discovery,
             DiscoveryOptions.Builder().setStrategy(Strategy.P2P_CLUSTER).build())
@@ -562,6 +569,8 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
         client.stopDiscovery()
         client.stopAllEndpoints()
         stopCall()
+        notified.clear()
+        MeshService.stop(getApplication<Application>())
         retries.clear()
         auto.clear()
         peers.clear()
@@ -631,6 +640,7 @@ class NearbyViewModel(app: Application) : AndroidViewModel(app) {
             val peer = parse(id, info.endpointName) ?: return
             if (peer.nodeId in blocked || id in peers) return
             peers[id] = peer
+            if (notified.add(peer.nodeId)) Notifier.found(getApplication<Application>(), peer.name)
             if (relay && peer.relay && (!visible || nodeId < peer.nodeId)) {
                 auto.add(id)
                 connect(id)

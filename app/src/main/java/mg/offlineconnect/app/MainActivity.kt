@@ -1,6 +1,10 @@
 package mg.offlineconnect.app
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
+import androidx.activity.addCallback
+import mg.offlineconnect.app.communication.Notifier
 import androidx.activity.ComponentActivity
 import androidx.activity.viewModels
 import mg.offlineconnect.app.network.discovery.NearbyViewModel
@@ -24,8 +28,15 @@ private val Colors = darkColorScheme(
 class MainActivity : ComponentActivity() {
     private val vm: NearbyViewModel by viewModels()
 
+    override fun onStart() { super.onStart(); Notifier.foreground = true }
+    override fun onStop() { Notifier.foreground = false; super.onStop() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Back: raha mikaroka, mankany ambadika fa tsy manakatona (mba tsy ho very ny fifandraisana)
+        onBackPressedDispatcher.addCallback(this) {
+            if (vm.running) moveTaskToBack(true) else { isEnabled = false; onBackPressedDispatcher.onBackPressed() }
+        }
         setContent {
             MaterialTheme(colorScheme = Colors) {
                 Surface(Modifier.fillMaxSize()) { PermissionScreen { DiscoveryScreen(vm) } }
@@ -42,7 +53,16 @@ private fun PermissionScreen(content: @Composable () -> Unit) {
         ActivityResultContracts.RequestMultiplePermissions()
     ) { missing = Permissions.missing(context) }
 
-    if (missing.isEmpty()) { content(); return }
+    // Notification: fangatahana misaraka, tsy manakana ny app raha lavina
+    val notif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    if (missing.isEmpty()) {
+        LaunchedEffect(Unit) {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                notif.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        content(); return
+    }
     Column(Modifier.safeDrawingPadding().padding(24.dp), Arrangement.spacedBy(16.dp)) {
         Text("OFFLINE CONNECT", style = MaterialTheme.typography.headlineMedium)
             Text("Permission tsy mbola nomena: ${missing.size}")

@@ -18,6 +18,8 @@ Légende : ✅ réussi · ❌ échec · — non testé. Renseigner modèle, vers
 | 12 | Communications privées chiffrées (messages et appels) | | | |
 | 13 | Batterie < 15 % : vidéo limitée | | | |
 | 14 | Mise à jour APK par-dessus l'ancien (même clé) | | | |
+| 15 | Notification de message app en arrière-plan | | | |
+| 16 | Découverte/relais maintenus écran éteint (5 min) | | | |
 
 ## Mesures à relever
 - Latence audio perçue (ms), débit KB/s affiché, durée avant coupure, consommation batterie par heure d'appel.

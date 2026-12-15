@@ -11,6 +11,7 @@ Application Android (Kotlin, Jetpack Compose, minSdk 26, target 35). Modules :
 | `communication.audio` | `AudioCall` (PCM 16 kHz), `GroupMixer` (mixage hôte), `CallService` (foreground service micro) |
 | `communication.video` | `VideoCall` (CameraX, MJPEG 320x240 adaptatif) |
 | `communication.PowerInfo` | État de la batterie |
+| `communication.Notifier` / `services.MeshService` | Notifications (messages, appareils trouvés) et service de premier plan `connectedDevice` |
 | `ui` | Écrans Compose : Discovery, Chat, Call, dialogues de groupe |
 
 ## 2. Protocole (messages JSON via `Payload.fromBytes`)
@@ -35,6 +36,6 @@ Application Android (Kotlin, Jetpack Compose, minSdk 26, target 35). Modules :
 - Dépend de Google Play Services (pas de transport Wi-Fi Direct/BLE alternatif pour l'instant).
 - Audio/vidéo uniquement en liaison directe (pas de multi-sauts) ; appel de groupe en audio uniquement.
 - Les membres d'un groupe doivent être appairés deux à deux.
-- Pas de notifications de nouveaux messages ni de gestion des membres après création.
+- Pas de gestion des membres après création. Notifications et service de premier plan : voir V8 (arrêt si l'application est fermée depuis les récents).
 - Débit/latence variables selon Bluetooth ou Wi-Fi.
 - Pas de tests de charge multi-appareils automatisés (voir rapport de tests).
