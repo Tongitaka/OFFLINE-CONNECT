@@ -25,6 +25,8 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <activity android:name=".IdentityActivity" android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay"/>
         <service android:name=".services.MeshService" android:exported="false"
             android:foregroundServiceType="connectedDevice"/>
         <service android:name=".communication.audio.CallService" android:exported="false"
